@@ -32,7 +32,9 @@ class TranslationKeysTest {
                 "quickstackcraft.tutorial.restock.title",
                 "quickstackcraft.tutorial.craft_nearby.title",
                 "quickstackcraft.tutorial.whitelist_blacklist_preview.title",
-                "quickstackcraft.config.appearance_preview",
+                "quickstackcraft.config.motion_on",
+                "quickstackcraft.config.motion_off",
+                "quickstackcraft.config.motion.tooltip",
                 "quickstackcraft.config.about",
                 "quickstackcraft.about.owner",
                 "quickstackcraft.about.mod_page",
@@ -42,6 +44,21 @@ class TranslationKeysTest {
 
         for (String key : required) {
             assertTrue(translations.has(key), () -> "Missing translation key: " + key);
+        }
+    }
+
+    @Test
+    void transferCountsCoverOneItemOneContainerAndSeveralContainers() {
+        var stream = TranslationKeysTest.class.getResourceAsStream(
+                "/assets/quickstackcraft/lang/en_us.json");
+        assertNotNull(stream);
+        var translations = JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8))
+                .getAsJsonObject();
+        for (String action : Set.of("quick_stack", "dump", "restock")) {
+            String key = "quickstackcraft.message." + action;
+            assertTrue(translations.get(key + ".one_item").getAsString().contains("one item"));
+            assertTrue(translations.get(key + ".one_container").getAsString().formatted(3).contains("3 items"));
+            assertTrue(translations.get(key).getAsString().formatted(4, 2).contains("2 containers"));
         }
     }
 }

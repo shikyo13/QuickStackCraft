@@ -22,6 +22,7 @@ public final class ClientPreferences {
     private static ToolbarPreferences inventoryToolbar = ToolbarPreferences.DEFAULT;
     private static ToolbarPreferences storageToolbar = ToolbarPreferences.DEFAULT;
     private static boolean initialized;
+    private static boolean transferAnimations = true;
 
     private ClientPreferences() {}
 
@@ -46,6 +47,7 @@ public final class ClientPreferences {
             outlineRgb = sanitizeRgb(values.getProperty("outlineColor"), DEFAULT_RGB);
             outlineOpacity = clamp(number(values.getProperty("outlineOpacity"), DEFAULT_OPACITY), 0.0D, 1.0D);
             outlineLifetimeMs = clamp(integer(values.getProperty("outlineLifetimeMs"), DEFAULT_LIFETIME_MS), 100, 60000);
+            transferAnimations = Boolean.parseBoolean(values.getProperty("transferAnimations", "true"));
             inventoryToolbar = ToolbarPreferences.read(values, "inventoryButtons");
             storageToolbar = ToolbarPreferences.read(values, "storageButtons");
         } catch (IOException ignored) {
@@ -56,6 +58,7 @@ public final class ClientPreferences {
         outlineRgb = sanitizeRgb(requested.rgb(), DEFAULT_RGB);
         outlineOpacity = clamp(requested.opacity(), 0.0D, 1.0D);
         outlineLifetimeMs = clamp(requested.lifetimeMs(), 100, 60000);
+        transferAnimations = requested.transferAnimations();
         inventoryToolbar = requested.inventoryToolbar();
         storageToolbar = requested.storageToolbar();
         writeFile();
@@ -63,7 +66,12 @@ public final class ClientPreferences {
 
     public static Snapshot snapshot() {
         load();
-        return new Snapshot(outlineRgb, outlineOpacity, outlineLifetimeMs, inventoryToolbar, storageToolbar);
+        return new Snapshot(outlineRgb, outlineOpacity, outlineLifetimeMs, inventoryToolbar, storageToolbar, transferAnimations);
+    }
+
+    public static boolean transferAnimations() {
+        load();
+        return transferAnimations;
     }
 
     public static ToolbarPreferences inventoryToolbar() {
@@ -107,6 +115,7 @@ public final class ClientPreferences {
             values.setProperty("outlineColor", outlineRgb);
             values.setProperty("outlineOpacity", Double.toString(outlineOpacity));
             values.setProperty("outlineLifetimeMs", Integer.toString(outlineLifetimeMs));
+            values.setProperty("transferAnimations", Boolean.toString(transferAnimations));
             inventoryToolbar.write(values, "inventoryButtons");
             storageToolbar.write(values, "storageButtons");
             try (Writer output = Files.newBufferedWriter(path)) {
@@ -145,6 +154,7 @@ public final class ClientPreferences {
     }
 
     public record Snapshot(String rgb, double opacity, int lifetimeMs,
-                           ToolbarPreferences inventoryToolbar, ToolbarPreferences storageToolbar) {
+                           ToolbarPreferences inventoryToolbar, ToolbarPreferences storageToolbar,
+                           boolean transferAnimations) {
     }
 }

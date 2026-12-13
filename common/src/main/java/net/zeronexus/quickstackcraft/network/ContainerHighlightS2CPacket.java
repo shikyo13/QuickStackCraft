@@ -2,7 +2,6 @@ package net.zeronexus.quickstackcraft.network;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
@@ -42,11 +41,17 @@ public record ContainerHighlightS2CPacket(
     private static ContainerHighlightS2CPacket decode(FriendlyByteBuf buf) {
         HighlightKind kind = buf.readEnum(HighlightKind.class);
         int blockCount = buf.readVarInt();
+        if (blockCount < 0 || blockCount > buf.readableBytes() / 3) {
+            throw new IllegalArgumentException("Invalid block highlight count");
+        }
         List<BlockPos> positions = new ArrayList<>(blockCount);
         for (int i = 0; i < blockCount; i++) {
             positions.add(new BlockPos(buf.readVarInt(), buf.readVarInt(), buf.readVarInt()));
         }
         int entityCount = buf.readVarInt();
+        if (entityCount < 0 || entityCount > buf.readableBytes()) {
+            throw new IllegalArgumentException("Invalid entity highlight count");
+        }
         List<Integer> entityIds = new ArrayList<>(entityCount);
         for (int i = 0; i < entityCount; i++) {
             entityIds.add(buf.readVarInt());
