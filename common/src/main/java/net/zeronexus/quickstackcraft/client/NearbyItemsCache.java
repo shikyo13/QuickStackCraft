@@ -27,6 +27,7 @@ public final class NearbyItemsCache {
 
     /** Update the cache with fresh data from the server. */
     public static void update(Map<Item, Integer> items) {
+        if (nearbyItems.equals(items)) return;
         nearbyItems = new HashMap<>(items);
         revision++;
     }
@@ -43,6 +44,11 @@ public final class NearbyItemsCache {
     /** Mark that a query was just sent to avoid spamming. */
     public static void markQueried(long currentTick) {
         lastQueryTick = currentTick;
+    }
+
+    /** Refresh the next time a recipe viewer needs counts after a local transfer. */
+    public static void invalidate() {
+        lastQueryTick = -100;
     }
 
     /** Iterate over all cached item entries. */

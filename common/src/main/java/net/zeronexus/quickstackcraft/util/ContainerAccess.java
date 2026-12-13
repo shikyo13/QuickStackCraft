@@ -71,6 +71,7 @@ public class ContainerAccess {
         while (slot > 0) {
             ItemStack existing = container.getItem(--slot);
             if (!existing.isEmpty() && ItemStack.isSameItemSameComponents(existing, stack)) {
+                if (existing.getCount() >= Integer.MAX_VALUE - total) return Integer.MAX_VALUE;
                 total += existing.getCount();
             }
         }

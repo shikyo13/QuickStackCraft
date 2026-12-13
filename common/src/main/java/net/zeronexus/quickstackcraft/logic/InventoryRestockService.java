@@ -29,6 +29,7 @@ public final class InventoryRestockService {
                                            IntPredicate protectedSlot) {
         Set<ContainerAccess> changedSources = new LinkedHashSet<>();
         int restoredItems = 0;
+        var samples = new TransferSample.Collector();
 
         for (int slot = InventoryUtil.HOTBAR_START; slot < InventoryUtil.MAIN_INV_END; slot++) {
             if (protectedSlot.test(slot)) {
@@ -57,6 +58,7 @@ public final class InventoryRestockService {
                 needed -= accepted;
                 restoredItems += accepted;
                 changedSources.add(source);
+                samples.accepted(target, source);
                 if (needed == 0) {
                     break;
                 }
@@ -64,6 +66,6 @@ public final class InventoryRestockService {
             inventory.setItem(slot, target);
         }
 
-        return TransferResult.fromChangedContainers(restoredItems, changedSources);
+        return TransferResult.fromChangedContainers(restoredItems, changedSources, samples.result());
     }
 }

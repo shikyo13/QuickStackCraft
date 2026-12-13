@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0
+
+- Show items moving to and from nearby storage after successful transfers. Appearance includes a preview and a switch for item movement.
+- Count matching items once per container for each stack while preserving the priority of fuller containers.
+- Refresh nearby ingredient counts after transfers and skip recipe updates when those counts stay the same.
+
 ## 1.1.2
 
 - JEI's recipe transfer button now marks ingredients that are missing from both the inventory and nearby storage in red, matching JEI's own behavior, instead of only showing a tooltip.

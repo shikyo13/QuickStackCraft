@@ -6,13 +6,10 @@ import dev.architectury.utils.Env;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundPlaceGhostRecipePacket;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.phys.Vec3;
 import net.zeronexus.quickstackcraft.QuickStackCraft;
 import net.minecraft.world.Container;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -56,7 +53,7 @@ import java.util.Set;
 public final class ModNetworking {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(QuickStackCraft.MOD_ID);
-    private static final int CLIENTBOUND_PACKET_COUNT = 6;
+    private static final int CLIENTBOUND_PACKET_COUNT = 7;
     private static final boolean DEFAULT_SKIP_HOTBAR = true;
     private static final boolean DEFAULT_INCLUDE_ENTITIES = true;
     private static long configRevision;
@@ -155,6 +152,8 @@ public final class ModNetworking {
         NetworkManager.registerS2CPayloadType(NearbyItemsSyncS2CPacket.TYPE, NearbyItemsSyncS2CPacket.CODEC);
         NetworkManager.registerS2CPayloadType(
                 ContainerHighlightS2CPacket.TYPE, ContainerHighlightS2CPacket.CODEC);
+        NetworkManager.registerS2CPayloadType(
+                StorageTransferS2CPacket.TYPE, StorageTransferS2CPacket.CODEC);
         LOGGER.info("Registered {} clientbound payload types for the dedicated server", CLIENTBOUND_PACKET_COUNT);
     }
 
@@ -194,6 +193,12 @@ public final class ModNetworking {
                 ContainerHighlightS2CPacket.TYPE,
                 ContainerHighlightS2CPacket.CODEC,
                 ModNetworking::handleContainerHighlight
+        );
+        NetworkManager.registerReceiver(
+                NetworkManager.Side.S2C,
+                StorageTransferS2CPacket.TYPE,
+                StorageTransferS2CPacket.CODEC,
+                ModNetworking::handleStorageTransfer
         );
     }
 
@@ -265,8 +270,7 @@ public final class ModNetworking {
                         : dumping
                                 ? "quickstackcraft.message.dump"
                                 : "quickstackcraft.message.quick_stack";
-                player.displayClientMessage(Component.translatable(
-                        messageKey, result.itemsMoved(), result.containersUsed()), true);
+                player.displayClientMessage(transferMessage(messageKey, result), true);
                 sendHighlights(player, result, restocking
                         ? ContainerHighlightS2CPacket.HighlightKind.SOURCE
                         : ContainerHighlightS2CPacket.HighlightKind.DESTINATION);
@@ -316,8 +320,7 @@ public final class ModNetworking {
                     slot -> slot != selectedSlot, InventoryTransferService.DepositMode.MATCHING_STORAGE);
             activeMenu.broadcastChanges();
             if (result.didSomething()) {
-                player.displayClientMessage(Component.translatable("quickstackcraft.message.quick_stack",
-                        result.itemsMoved(), result.containersUsed()), true);
+                player.displayClientMessage(transferMessage("quickstackcraft.message.quick_stack", result), true);
                 sendHighlights(player, result, ContainerHighlightS2CPacket.HighlightKind.DESTINATION);
             } else {
                 player.displayClientMessage(Component.translatable("quickstackcraft.message.hovered_stack_no_room"), true);
@@ -387,11 +390,10 @@ public final class ModNetworking {
             activeMenu.broadcastChanges();
 
             if (result.didSomething()) {
-                Component message = allItems
-                        ? Component.translatable("quickstackcraft.message.dump", result.itemsMoved(), result.containersUsed())
-                        : Component.translatable("quickstackcraft.message.quick_stack", result.itemsMoved(), result.containersUsed());
-                player.displayClientMessage(message, true);
-                sendHighlights(player, result, ContainerHighlightS2CPacket.HighlightKind.DESTINATION);
+                String key = allItems ? "quickstackcraft.message.dump" : "quickstackcraft.message.quick_stack";
+                player.displayClientMessage(transferMessage(key, result), true);
+                sendHighlights(player, result, ContainerHighlightS2CPacket.HighlightKind.DESTINATION,
+                        source.blockPositions().stream().findFirst().orElse(null), !source.blockPositions().isEmpty());
             } else {
                 player.displayClientMessage(
                         Component.translatable(allItems
@@ -425,7 +427,9 @@ public final class ModNetworking {
                 ContainerHighlightS2CPacket.HighlightKind.DESTINATION,
                 blockTargets(containers), entityTargets(containers)));
         player.displayClientMessage(
-                Component.translatable("quickstackcraft.message.preview_storage_result", containers.size()), true);
+                Component.translatable(containers.size() == 1
+                        ? "quickstackcraft.message.preview_storage_result.one_container"
+                        : "quickstackcraft.message.preview_storage_result", containers.size()), true);
     }
 
     private static void cycleLookedAtStorageList(ServerPlayer player) {
@@ -520,8 +524,9 @@ public final class ModNetworking {
 
             if (result.isComplete()) {
                 player.displayClientMessage(
-                        Component.translatable("quickstackcraft.message.craft_ready",
-                                result.placed()),
+                        Component.translatable(result.placed() == 1
+                                ? "quickstackcraft.message.craft_ready.one_item"
+                                : "quickstackcraft.message.craft_ready", result.placed()),
                         true);
             } else if (showPreview) {
                 player.connection.send(new ClientboundPlaceGhostRecipePacket(activeMenu.containerId, display));
@@ -589,7 +594,8 @@ public final class ModNetworking {
                 for (int i = 0; i < c.getContainerSize(); i++) {
                     ItemStack stack = c.getItem(i);
                     if (!stack.isEmpty()) {
-                        available.merge(stack.getItem(), stack.getCount(), Integer::sum);
+                        available.merge(stack.getItem(), stack.getCount(),
+                                (a, b) -> (int) Math.min(Integer.MAX_VALUE, (long) a + b));
                     }
                 }
             }
@@ -611,14 +617,31 @@ public final class ModNetworking {
         });
     }
 
-    private static void sendHighlights(
-            ServerPlayer player,
-            TransferResult result,
-            ContainerHighlightS2CPacket.HighlightKind kind) {
-        if (!result.blockPositions().isEmpty() || !result.entityIds().isEmpty()) {
-            NetworkManager.sendToPlayer(player, new ContainerHighlightS2CPacket(
-                    kind, result.blockPositions(), result.entityIds()));
-            spawnHighlightParticles(player, result);
+    private static Component transferMessage(String key, TransferResult result) {
+        if (result.itemsMoved() == 1) return Component.translatable(key + ".one_item");
+        if (result.containersUsed() == 1) return Component.translatable(key + ".one_container", result.itemsMoved());
+        return Component.translatable(key, result.itemsMoved(), result.containersUsed());
+    }
+
+    private static void handleStorageTransfer(StorageTransferS2CPacket packet, NetworkManager.PacketContext context) {
+        context.queue(() -> ContainerHighlightRenderer.onTransfer(packet));
+    }
+
+    private static void sendHighlights(ServerPlayer player, TransferResult result,
+                                       ContainerHighlightS2CPacket.HighlightKind kind) {
+        sendHighlights(player, result, kind, null, true);
+    }
+
+    private static void sendHighlights(ServerPlayer player, TransferResult result,
+                                       ContainerHighlightS2CPacket.HighlightKind kind,
+                                       BlockPos origin, boolean knownOrigin) {
+        if (result.blockPositions().isEmpty() && result.entityIds().isEmpty()) return;
+        var highlights = new ContainerHighlightS2CPacket(kind, result.blockPositions(), result.entityIds());
+        if (knownOrigin && !result.samples().isEmpty()
+                && NetworkManager.canPlayerReceive(player, StorageTransferS2CPacket.TYPE.id())) {
+            NetworkManager.sendToPlayer(player, new StorageTransferS2CPacket(highlights, origin, result.samples()));
+        } else {
+            NetworkManager.sendToPlayer(player, highlights);
         }
     }
 
@@ -640,25 +663,6 @@ public final class ModNetworking {
             }
         }
         return ids;
-    }
-
-    private static void spawnHighlightParticles(ServerPlayer player, TransferResult result) {
-        ServerLevel level = player.serverLevel();
-        Vec3 playerPos = player.position().add(0, 1, 0); // Chest height
-
-        for (BlockPos pos : result.blockPositions()) {
-            Vec3 target = Vec3.atCenterOf(pos);
-            // Spawn particles along the trail from player to container
-            int steps = (int) Math.max(3, playerPos.distanceTo(target) * 2);
-            for (int i = 0; i <= steps; i++) {
-                double t = (double) i / steps;
-                double x = playerPos.x + (target.x - playerPos.x) * t;
-                double y = playerPos.y + (target.y - playerPos.y) * t;
-                double z = playerPos.z + (target.z - playerPos.z) * t;
-                level.sendParticles(ParticleTypes.HAPPY_VILLAGER,
-                        x, y, z, 1, 0.05, 0.05, 0.05, 0.0);
-            }
-        }
     }
 
     /**
