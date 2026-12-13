@@ -72,6 +72,9 @@ public class QuickStackConfigScreen extends AbstractContainerScreen<QuickStackCo
     private String outlineColor;
     private double outlineOpacity;
     private int outlineLifetimeMs;
+    private boolean transferAnimations;
+    private final ItemStack previewChest = new ItemStack(Blocks.CHEST);
+    private final ItemStack previewItem = new ItemStack(net.minecraft.world.item.Items.IRON_INGOT);
     private ToolbarPreferences inventoryToolbar;
     private ToolbarPreferences storageToolbar;
     private boolean editingStorageToolbar;
@@ -125,6 +128,7 @@ public class QuickStackConfigScreen extends AbstractContainerScreen<QuickStackCo
         outlineColor = client.rgb();
         outlineOpacity = client.opacity();
         outlineLifetimeMs = client.lifetimeMs();
+        transferAnimations = client.transferAnimations();
         inventoryToolbar = client.inventoryToolbar();
         storageToolbar = client.storageToolbar();
         loaded = false;
@@ -360,11 +364,11 @@ public class QuickStackConfigScreen extends AbstractContainerScreen<QuickStackCo
 
     private void addAppearanceWidgets(Layout layout) {
         int x = layout.contentLeft();
-        int y = layout.contentTop() + 16;
+        int y = layout.contentTop() + 14;
         int width = layout.contentWidth();
 
         int swatchGap = 3;
-        int swatchSize = Math.min(22, (width - swatchGap * (COLOR_PRESETS.length - 1)) / COLOR_PRESETS.length);
+        int swatchSize = Math.min(20, (width - swatchGap * (COLOR_PRESETS.length - 1)) / COLOR_PRESETS.length);
         int swatchX = x;
         for (String color : COLOR_PRESETS) {
             ColorSwatchButton swatch = new ColorSwatchButton(
@@ -375,7 +379,7 @@ public class QuickStackConfigScreen extends AbstractContainerScreen<QuickStackCo
             swatchX += swatchSize + swatchGap;
         }
 
-        y += 26;
+        y += 22;
         colorBox = new EditBox(this.font, x, y, width, 20,
                 Component.translatable("quickstackcraft.config.color"));
         colorBox.setMaxLength(7);
@@ -387,7 +391,7 @@ public class QuickStackConfigScreen extends AbstractContainerScreen<QuickStackCo
         });
         addSettingsWidget(colorBox);
 
-        y += 24;
+        y += 22;
         addStepper(x, y, width,
                 Component.translatable("quickstackcraft.config.alpha", (int) Math.round(outlineOpacity * 100.0D)),
                 Component.translatable("quickstackcraft.config.alpha.tooltip"),
@@ -395,7 +399,7 @@ public class QuickStackConfigScreen extends AbstractContainerScreen<QuickStackCo
                 () -> outlineOpacity = Math.min(1.0D, outlineOpacity + 0.1D),
                 !saving, this::markClientDirty);
 
-        y += 24;
+        y += 22;
         addStepper(x, y, width,
                 Component.translatable("quickstackcraft.config.duration", outlineLifetimeMs / 1000.0D),
                 Component.translatable("quickstackcraft.config.duration.tooltip"),
@@ -403,6 +407,13 @@ public class QuickStackConfigScreen extends AbstractContainerScreen<QuickStackCo
                 () -> outlineLifetimeMs = Math.min(10000, outlineLifetimeMs + 500),
                 !saving, this::markClientDirty);
 
+        addButton(x, y + 22, Math.min(146, width - 68), 20,
+                Component.translatable(transferAnimations
+                        ? "quickstackcraft.config.motion_on" : "quickstackcraft.config.motion_off"),
+                Component.translatable("quickstackcraft.config.motion.tooltip"), button -> {
+                    transferAnimations = !transferAnimations;
+                    markClientDirty();
+                }).active = !saving;
     }
 
     private void addToolbarWidgets(Layout layout) {
@@ -724,7 +735,7 @@ public class QuickStackConfigScreen extends AbstractContainerScreen<QuickStackCo
         outlineColor = colorBox == null ? outlineColor : colorBox.getValue();
         String sanitizedColor = ClientPreferences.sanitizeRgb(outlineColor, ClientPreferences.DEFAULT_RGB);
         ClientPreferences.apply(new ClientPreferences.Snapshot(
-                sanitizedColor, outlineOpacity, outlineLifetimeMs, inventoryToolbar, storageToolbar));
+                sanitizedColor, outlineOpacity, outlineLifetimeMs, inventoryToolbar, storageToolbar, transferAnimations));
         outlineColor = sanitizedColor;
         dirtyClient = false;
     }
@@ -819,26 +830,22 @@ public class QuickStackConfigScreen extends AbstractContainerScreen<QuickStackCo
     }
 
     private void renderAppearancePreview(GuiGraphics graphics, Layout layout) {
-        int previewY = layout.contentTop() + 116;
-        int previewHeight = Math.min(34, layout.contentBottom() - previewY);
-        if (previewHeight < 20) {
-            return;
+        int left = layout.contentLeft() + Math.min(146, layout.contentWidth() - 68) + 6;
+        int right = layout.contentLeft() + layout.contentWidth();
+        int y = layout.contentTop() + 102;
+        int previewArgb = StorageHighlightPalette.destinationArgb(outlineColor, outlineOpacity);
+        graphics.fill(left, y, right, y + 20, 0xB0181A1C);
+        int iconX = right - 18;
+        if (transferAnimations) {
+            long elapsed = net.minecraft.Util.getMillis() % 1500;
+            if (elapsed < TransferAnimation.TRAVEL_MS) {
+                double t = TransferAnimation.ease(elapsed / (double) TransferAnimation.TRAVEL_MS);
+                graphics.renderItem(previewItem, left + (int) (t * (iconX - left - 16)),
+                        y + 4 - (int) (16 * t * (1 - t)));
+            }
         }
-
-        int previewArgb = StorageHighlightPalette.destinationArgb(
-                outlineColor, outlineOpacity);
-        int left = layout.contentLeft();
-        int right = left + layout.contentWidth();
-
-        graphics.fill(left, previewY, right, previewY + previewHeight, 0xB0181A1C);
-        graphics.renderOutline(left, previewY, layout.contentWidth(), previewHeight, 0xFF55595D);
-        graphics.drawString(font, Component.translatable("quickstackcraft.config.appearance_preview"),
-                left + 8, previewY + (previewHeight - font.lineHeight) / 2, 0xFFE4E4E4, false);
-
-        int iconX = right - 27;
-        int iconY = previewY + (previewHeight - 16) / 2;
-        graphics.renderItem(new ItemStack(Blocks.CHEST), iconX, iconY);
-        graphics.renderOutline(iconX - 2, iconY - 2, 20, 20, previewArgb);
+        graphics.renderItem(previewChest, iconX, y + 2);
+        graphics.renderOutline(iconX - 2, y, 20, 20, previewArgb);
     }
 
     private void renderTargetAreas(GuiGraphics graphics) {

@@ -3,7 +3,11 @@ package net.zeronexus.quickstackcraft.network;
 import net.minecraft.network.FriendlyByteBuf;
 import net.zeronexus.quickstackcraft.compat.SlotMask;
 
-public record InventoryActionC2SPacket(Action action, long externalProtection) implements PacketPayload {
+public record InventoryActionC2SPacket(Action action, long externalProtection, boolean supportsTrails) implements PacketPayload {
+
+    public InventoryActionC2SPacket(Action action, long externalProtection) {
+        this(action, externalProtection, true);
+    }
 
     public enum Action {
         QUICK_STACK,
@@ -19,9 +23,11 @@ public record InventoryActionC2SPacket(Action action, long externalProtection) i
                     (buffer, value) -> {
                         buffer.writeEnum(value.action());
                         buffer.writeLong(value.externalProtection());
+                        if (value.supportsTrails()) buffer.writeBoolean(true);
                     },
                     buffer -> new InventoryActionC2SPacket(
-                            buffer.readEnum(Action.class), buffer.readLong()));
+                            buffer.readEnum(Action.class), buffer.readLong(),
+                            buffer.isReadable() && buffer.readBoolean()));
 
     public boolean protects(int inventorySlot) {
         return SlotMask.contains(externalProtection, inventorySlot);

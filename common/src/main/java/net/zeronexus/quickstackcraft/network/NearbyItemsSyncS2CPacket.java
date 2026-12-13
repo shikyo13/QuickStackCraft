@@ -29,6 +29,9 @@ public record NearbyItemsSyncS2CPacket(Map<Item, Integer> items) implements Pack
 
     private static NearbyItemsSyncS2CPacket decode(FriendlyByteBuf buf) {
         int size = buf.readVarInt();
+        if (size < 0 || size > buf.readableBytes() / 2) {
+            throw new IllegalArgumentException("Invalid nearby item count");
+        }
         Map<Item, Integer> items = new HashMap<>(size);
         for (int i = 0; i < size; i++) {
             Item item = BuiltInRegistries.ITEM.byId(buf.readVarInt());

@@ -2,7 +2,11 @@ package net.zeronexus.quickstackcraft.network;
 
 import net.minecraft.network.FriendlyByteBuf;
 
-public record OpenContainerTransferC2SPacket(TransferKind kind, int containerId) implements PacketPayload {
+public record OpenContainerTransferC2SPacket(TransferKind kind, int containerId, boolean supportsTrails) implements PacketPayload {
+
+    public OpenContainerTransferC2SPacket(TransferKind kind, int containerId) {
+        this(kind, containerId, true);
+    }
 
     public enum TransferKind {
         MATCHING_ITEMS,
@@ -17,9 +21,11 @@ public record OpenContainerTransferC2SPacket(TransferKind kind, int containerId)
                     (buffer, value) -> {
                         buffer.writeEnum(value.kind());
                         buffer.writeVarInt(value.containerId());
+                        if (value.supportsTrails()) buffer.writeBoolean(true);
                     },
                     buffer -> new OpenContainerTransferC2SPacket(
-                            buffer.readEnum(TransferKind.class), buffer.readVarInt()));
+                            buffer.readEnum(TransferKind.class), buffer.readVarInt(),
+                            buffer.isReadable() && buffer.readBoolean()));
 
     @Override
     public Type<OpenContainerTransferC2SPacket> type() {

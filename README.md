@@ -47,7 +47,7 @@ See the [roadmap](ROADMAP.md) for version coverage and community requests.
 
 **Craft from Nearby** - The vanilla recipe book, JEI, and EMI check your inventory and nearby containers for ingredients. Recipe variants are allocated from the items you actually own, locked slots remain protected, and the server resolves the recipe before moving anything into the crafting grid. Hold Shift during recipe transfer to fill as many crafts as the available ingredients allow.
 
-**Storage Feedback** - Successful destinations receive a configurable gold-by-default outline and particle trail. Restock sources use cyan. Whitelist, blacklist, and default changes use distinct colors plus action-bar text so state is never communicated by color alone.
+**Storage feedback** - Quick Stack and Dump show items moving into the containers that accepted them. Restock shows items coming back from storage. The outline marks every container involved, even when more than eight items would be animated at once. Under Appearance, switch off item movement to keep the outlines and transfer counts alone.
 
 **Modded Storage Support** - Works with vanilla storage, common storage tags, Fabric Transfer API storage, Forge and NeoForge item-handler storage, and known storage namespaces such as Sophisticated Storage, Iron Chests, Storage Drawers, and Functional Storage.
 

@@ -84,6 +84,8 @@ public final class InventoryTransferService {
             DepositMode mode) {
         Set<ContainerAccess> changedDestinations = new LinkedHashSet<>();
         int movedItems = 0;
+        var samples = new TransferSample.Collector();
+        List<RankedDestination> matches = new ArrayList<>();
 
         for (SourceSlot source : sources) {
             if (!source.accessible().getAsBoolean()) {
@@ -96,15 +98,26 @@ public final class InventoryTransferService {
             }
 
             ItemStack remainder = available.copy();
-            for (ContainerAccess destination : orderedDestinations(destinations, available, mode)) {
+            if (mode == DepositMode.MATCHING_STORAGE) {
+                matches.clear();
+                for (ContainerAccess destination : destinations) {
+                    int count = destination.countItem(available);
+                    if (count > 0) matches.add(new RankedDestination(destination, count));
+                }
+                // Stable ties preserve the scanner's nearest-first order.
+                matches.sort(MOST_ITEMS_FIRST);
+            }
+            int size = mode == DepositMode.MATCHING_STORAGE ? matches.size() : destinations.size();
+            for (int index = 0; index < size; index++) {
+                ContainerAccess destination = mode == DepositMode.MATCHING_STORAGE
+                        ? matches.get(index).storage() : destinations.get(index);
                 int countBefore = remainder.getCount();
                 remainder = destination.insertItem(remainder);
-                if (remainder.getCount() != countBefore) {
+                if (remainder.getCount() < countBefore) {
                     changedDestinations.add(destination);
+                    samples.accepted(available, destination);
                 }
-                if (remainder.isEmpty()) {
-                    break;
-                }
+                if (remainder.isEmpty()) break;
             }
 
             int transferred = available.getCount() - remainder.getCount();
@@ -114,23 +127,13 @@ public final class InventoryTransferService {
             }
         }
 
-        return TransferResult.fromChangedContainers(movedItems, changedDestinations);
+        return TransferResult.fromChangedContainers(movedItems, changedDestinations, samples.result());
     }
 
-    private static List<ContainerAccess> orderedDestinations(
-            List<ContainerAccess> destinations,
-            ItemStack item,
-            DepositMode mode) {
-        if (mode == DepositMode.ANY_STORAGE) {
-            return destinations;
-        }
+    private record RankedDestination(ContainerAccess storage, int count) {}
 
-        return destinations.stream()
-                .filter(destination -> destination.containsItem(item))
-                .sorted(Comparator.comparingInt(
-                        (ContainerAccess destination) -> destination.countItem(item)).reversed())
-                .toList();
-    }
+    private static final Comparator<RankedDestination> MOST_ITEMS_FIRST =
+            Comparator.comparingInt(RankedDestination::count).reversed();
 
     private static void consumeInventorySlot(Inventory inventory, int slot, int amount) {
         ItemStack stack = inventory.getItem(slot);

@@ -3,6 +3,7 @@ package net.zeronexus.quickstackcraft.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -12,6 +13,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.zeronexus.quickstackcraft.logic.StorageListState;
 import net.zeronexus.quickstackcraft.network.ContainerHighlightS2CPacket;
+import net.zeronexus.quickstackcraft.network.StorageTransferS2CPacket;
 
 import java.util.ArrayDeque;
 import java.util.Collection;
@@ -25,12 +27,34 @@ public final class ContainerHighlightRenderer {
     private static ContainerHighlightS2CPacket.HighlightKind highlightKind =
             ContainerHighlightS2CPacket.HighlightKind.DESTINATION;
 
+    private static ClientLevel level;
+
     private ContainerHighlightRenderer() {}
+
+    private static void syncLevel() {
+        ClientLevel current = Minecraft.getInstance().level;
+        if (current == level) return;
+        level = current;
+        NearbyItemsCache.clear();
+        blockHighlights.clear();
+        entityHighlights.clear();
+        listStateHighlight = null;
+        TransferAnimation.clear();
+    }
+
+    public static void onTransfer(StorageTransferS2CPacket packet) {
+        var highlights = packet.highlights();
+        onHighlightReceived(highlights.kind(), highlights.blockPositions(), highlights.entityIds());
+        NearbyItemsCache.invalidate();
+        TransferAnimation.start(packet);
+    }
 
     public static void onHighlightReceived(
             ContainerHighlightS2CPacket.HighlightKind kind,
             List<BlockPos> positions,
             List<Integer> entityIds) {
+        syncLevel();
+        TransferAnimation.clear();
         long expiry = System.currentTimeMillis() + ClientPreferences.outlineLifetimeMs();
         blockHighlights.clear();
         entityHighlights.clear();
@@ -40,11 +64,14 @@ public final class ContainerHighlightRenderer {
     }
 
     public static void onListStateFeedback(BlockPos position, StorageListState state) {
+        syncLevel();
         listStateHighlight = new ListStateHighlight(
                 position.immutable(), state, System.currentTimeMillis() + 2500L);
     }
 
     public static void tick() {
+        syncLevel();
+        if (!hasHighlights()) return;
         long now = System.currentTimeMillis();
         blockHighlights.removeIf(highlight -> now >= highlight.expiry);
         entityHighlights.removeIf(highlight -> now >= highlight.expiry);
@@ -54,7 +81,8 @@ public final class ContainerHighlightRenderer {
     }
 
     public static boolean hasHighlights() {
-        return !blockHighlights.isEmpty() || !entityHighlights.isEmpty() || listStateHighlight != null;
+        return !blockHighlights.isEmpty() || !entityHighlights.isEmpty() || listStateHighlight != null
+                || TransferAnimation.active();
     }
 
     public static void renderHighlights(PoseStack poseStack, MultiBufferSource bufferSource, Vec3 cameraPos) {
@@ -87,6 +115,7 @@ public final class ContainerHighlightRenderer {
                 }
             }
         }
+        TransferAnimation.render(poseStack, bufferSource, cameraPos);
     }
 
     private static void renderBox(
