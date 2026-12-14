@@ -1,5 +1,7 @@
 # QuickStack & Craft
 
+<img align="right" src="docs/images/project-logo.png" width="128" height="128" alt="QuickStack &amp; Craft">
+
 [![CurseForge](https://img.shields.io/curseforge/dt/1505147?logo=curseforge&label=CurseForge)](https://www.curseforge.com/minecraft/mc-mods/quickstack-craft)
 [![Modrinth](https://img.shields.io/modrinth/dt/quickstack-craft?logo=modrinth&label=Modrinth)](https://modrinth.com/mod/quickstack-craft)
 [![GitHub](https://img.shields.io/github/v/release/shikyo13/QuickStackCraft?logo=github)](https://github.com/shikyo13/QuickStackCraft/releases)
