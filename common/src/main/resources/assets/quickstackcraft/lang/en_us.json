@@ -10,7 +10,7 @@
     "quickstackcraft.message.dump": "Deposited %d items in %d containers",
     "quickstackcraft.message.dump.one_container": "Deposited %d items in one container",
     "quickstackcraft.message.dump.one_item": "Deposited one item in one container",
-    "quickstackcraft.message.nothing_to_dump": "No nearby storage has room for these items",
+    "quickstackcraft.message.nothing_to_dump": "Nothing moved. Check slot locks and free storage space.",
     "quickstackcraft.message.craft_ready": "Grid ready for %s crafts",
     "quickstackcraft.message.craft_ready.one_item": "Grid ready for one craft",
     "quickstackcraft.message.craft_partial": "Placed %d of %d ingredients",
