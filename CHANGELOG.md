@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.2
+
+- Open the magnifying glass to search nearby storage by item name or ID. Choose a result to highlight the containers holding that item.
+- Open **Last move** to trace the most recent transfer. Select an item to see its location, or use **Highlight all** to outline every container involved.
+- Hover over Quick Stack, Restock or Dump to preview the affected stacks. To send just one stack, assign **Quick Stack Hovered Stack** in Controls.
+- Move all five controls above the inventory or keep them inside. The smaller gear and search buttons sit apart from the transfer buttons. You can position the controls for open storage separately.
+- Adjust outlines and item movement under **Appearance**. Open the tutorial book in Settings for updated lessons on inventory, search, crafting, storage and controls.
+- If Dump moves nothing, the message now suggests checking locks and storage capacity.
+- Crafting feedback explains missing ingredients and blocked transfers. Nearby storage checks skip locked vanilla containers and unopened loot.
+
 ## 1.2.0
 
 - Show items moving to and from nearby storage after successful transfers. Appearance includes a preview and a switch for item movement.
