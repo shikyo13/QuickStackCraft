@@ -9,6 +9,8 @@ QuickStack & Craft moves items between your inventory and nearby storage. You ca
 
 [Watch the QuickStack & Craft showcase](https://youtu.be/vIWhbJHEjQw)
 
+[Gallery and video guides](docs/gallery/README.md)
+
 ## Inventory controls
 
 Put a diamond in a barrel and carry six more diamonds and an apple. Open your inventory and point at **Q**. The diamonds are marked because the barrel already contains diamonds. Click **Q** to send the six diamonds to the barrel. The apple stays with you.
