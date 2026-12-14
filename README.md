@@ -7,7 +7,7 @@
 
 QuickStack & Craft moves items between your inventory and nearby storage. You can search for materials, see which chest holds them, and fill a crafting grid without taking the ingredients out by hand.
 
-[Watch the QuickStack & Craft 1.0 showcase](https://www.youtube.com/watch?v=l_6XsxF90Pw)
+[Watch the QuickStack & Craft showcase](https://youtu.be/vIWhbJHEjQw)
 
 ## Inventory controls
 
@@ -105,7 +105,7 @@ Use Java 17 for Minecraft 1.20.1 and Java 21 for 1.21.1/1.21.4. Find the JARs in
 - [Roadmap](ROADMAP.md)
 - [CurseForge](https://www.curseforge.com/minecraft/mc-mods/quickstack-craft)
 - [Modrinth](https://modrinth.com/mod/quickstack-craft)
-- [Video Showcase](https://www.youtube.com/watch?v=l_6XsxF90Pw)
+- [Video Showcase](https://youtu.be/vIWhbJHEjQw)
 - [Source](https://github.com/shikyo13/QuickStackCraft)
 - [Website](https://zeronexus.net/mods.php)
 - [Issues](https://github.com/shikyo13/QuickStackCraft/issues)
