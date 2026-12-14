@@ -20,12 +20,19 @@ public final class TutorialScenes {
     private static final TutorialScene DUMP_AND_LOCKS = new DumpAndLocksScene();
     private static final TutorialScene WHITELIST_BLACKLIST = new WhitelistBlacklistScene();
     private static final TutorialScene STORAGE_PREVIEW = new StoragePreviewScene();
+    private static final TutorialScene HOVERED_STACK = new HoveredStackScene();
+
+    static double restockStart() { return QUICK_STACK.durationSeconds(); }
+    static double dumpStart() { return restockStart() + RESTOCK.durationSeconds(); }
+    static double buttonsStart() { return HOVERED_STACK.durationSeconds(); }
+
     private static final List<TutorialScene> SCENES = List.of(
             new CombinedScene("inventory_management", QUICK_STACK, RESTOCK, DUMP_AND_LOCKS),
+            new SearchScene(),
             new CraftNearbyScene(),
             new CombinedScene(
                     "whitelist_blacklist_preview", WHITELIST_BLACKLIST, STORAGE_PREVIEW),
-            new CombinedScene("controls", new HoveredStackScene(), new ButtonSettingsScene()));
+            new CombinedScene("controls", HOVERED_STACK, new ButtonSettingsScene()));
 
     private TutorialScenes() {}
 
@@ -165,16 +172,18 @@ public final class TutorialScenes {
         @Override public void render(TutorialRenderContext context, double time) {
             context.beginScene(0, 0, 1);
             context.renderWorldBackdrop();
-            boolean visible = time < 11 || time >= 16;
-            int offsetX = time < 5 || time >= 16 ? 0 : -28;
-            int offsetY = time < 5 || time >= 16 ? 0 : -14;
-            context.renderButtonSettings(54, 22, visible, offsetX, offsetY);
+            boolean visible = time < 11.5 || time >= 15.5;
+            var layout = new ToolbarPreferences(visible, 0, 0, time >= 5.8 && time < 17.8);
+            context.renderButtonSettings(54, 22, layout);
             context.renderInventoryGui(266, 18, 0.82F,
-                    List.of(slot(9, new ItemStack(Items.COBBLESTONE, 32))),
-                    new ToolbarPreferences(visible, offsetX, offsetY));
-            double cursorX = time >= 5 && time < 10 ? 192 : 138;
-            double cursorY = time < 5 ? 50 : time < 10 ? 85 : time < 15 ? 67 : 128;
-            context.renderCursor(cursorX, cursorY, time >= 10.5 && time < 11.5 || time >= 15.5 && time < 16.5);
+                    List.of(slot(9, new ItemStack(Items.COBBLESTONE, 32))), layout);
+            double placement = context.transition(time, 4.0, 5.5);
+            double hide = context.transition(time, 9.5, 11);
+            double reset = context.transition(time, 16.2, 17.4);
+            double cursorX = lerp(lerp(lerp(98, 180, placement), 98, hide), 139, reset);
+            double cursorY = lerp(lerp(47, 66, placement), 128, reset);
+            context.renderCursor(cursorX, cursorY, time >= 5.5 && time < 6 || time >= 11.2 && time < 11.7
+                    || time >= 15.2 && time < 15.7 || time >= 17.5 && time < 18);
             context.renderBadge(240, 153, Component.translatable("quickstackcraft.tutorial.button_settings.badge"),
                     0xFFFFD34E, UiIcon.SETTINGS);
             context.endScene();
@@ -204,12 +213,12 @@ public final class TutorialScenes {
             float chestOpen = (float) (time < 15.5D
                     ? context.transition(time, 0.8D, 2.0D)
                     : 1.0D - context.transition(time, 15.5D, 17.0D));
-            int chestOutline = time >= 10.5D && time < 15.5D
+            int chestOutline = time >= 11.95D
                     ? StorageHighlightPalette.destinationArgb() : 0;
             context.renderChest(392, 144, 44.0F, chestOpen, chestOutline);
 
             if (time < 4.5D) {
-                context.renderChestGui(277, 4, 0.52F, List.of(
+                context.renderChestGui(148, 6, 0.96F, List.of(
                         slot(0, new ItemStack(Items.COBBLESTONE, 24)),
                         slot(1, new ItemStack(Items.OAK_PLANKS, 18))));
             } else {
@@ -230,6 +239,10 @@ public final class TutorialScenes {
                 boolean pressed = time >= 7.5D && time < 8.2D;
                 context.renderInventoryToolbar(inventoryX, inventoryY, inventoryScale,
                         TutorialRenderContext.InventoryAction.QUICK_STACK, pressed);
+                if (time >= 7.35 && time < 9) {
+                    context.renderCandidate(inventoryX, inventoryY, inventoryScale, 9, 0);
+                    context.renderCandidate(inventoryX, inventoryY, inventoryScale, 10, 0);
+                }
                 double cursorMove = context.transition(time, 6.0D, 7.5D);
                 context.renderCursor(
                         lerp(224, InventoryToolbarLayout.scaledButtonCenterX(
@@ -271,7 +284,7 @@ public final class TutorialScenes {
             context.beginScene(lerp(0.0D, -8.0D, focus), 0.0D, lerp(1.0D, 1.07D, focus));
             context.renderWorldBackdrop();
 
-            int sourceOutline = time >= 8.5D && time < 16.0D
+            int sourceOutline = time >= 9.0D
                     ? StorageHighlightPalette.sourceArgb() : 0;
             float chestOpen = (float) (time < 15.5D
                     ? context.transition(time, 0.8D, 2.0D)
@@ -279,15 +292,15 @@ public final class TutorialScenes {
             context.renderChest(392, 144, 44.0F, chestOpen, sourceOutline);
 
             if (time < 4.5D) {
-                context.renderChestGui(277, 4, 0.52F, List.of(
+                context.renderChestGui(148, 6, 0.96F, List.of(
                         slot(0, new ItemStack(Items.COBBLESTONE, 44)),
                         slot(1, new ItemStack(Items.OAK_PLANKS, 56)),
                         slot(2, new ItemStack(Items.COOKED_BEEF, 60))));
             } else {
-                boolean restored = time >= 9.0D;
+                boolean restored = time >= 12.0D;
                 List<TutorialRenderContext.SlotItem> inventory = List.of(
                         slot(9, new ItemStack(Items.COBBLESTONE, restored ? 64 : 20)),
-                        slot(10, new ItemStack(Items.OAK_PLANKS, restored ? 64 : 8)),
+                        slot(1, new ItemStack(Items.OAK_PLANKS, restored ? 64 : 8)),
                         locked(11, new ItemStack(Items.COOKED_BEEF, 4)));
                 int inventoryX = 142;
                 int inventoryY = 8;
@@ -296,6 +309,10 @@ public final class TutorialScenes {
                 boolean pressed = time >= 7.5D && time < 8.2D;
                 context.renderInventoryToolbar(inventoryX, inventoryY, inventoryScale,
                         TutorialRenderContext.InventoryAction.RESTOCK, pressed);
+                if (time >= 7.35 && time < 9) {
+                    context.renderCandidate(inventoryX, inventoryY, inventoryScale, 9, 1);
+                    context.renderCandidate(inventoryX, inventoryY, inventoryScale, 1, 1);
+                }
                 double cursorMove = context.transition(time, 6.0D, 7.5D);
                 context.renderCursor(
                         lerp(224, InventoryToolbarLayout.scaledButtonCenterX(
@@ -311,16 +328,94 @@ public final class TutorialScenes {
                             curve(116, 142, 140, 74, travel), 1.0F);
                     context.renderItem(new ItemStack(Items.OAK_PLANKS, 56),
                             curve(390, 328, 220, 167, travel),
-                            curve(124, 146, 144, 74, travel), 1.0F);
+                            curve(124, 146, 144, 116, travel), 1.0F);
                 }
             }
             context.endScene();
         }
     }
 
+    private static final class SearchScene extends BaseScene {
+        private static final int LEFT = 69;
+        private static final int RIGHT = 411;
+        private static final int INVENTORY = 152;
+        private SearchScene() { super("search", 48); }
+
+        @Override public Component caption(double time) {
+            return caption(Math.min(8, 1 + (int) (time / 6)));
+        }
+
+        @Override public void render(TutorialRenderContext context, double time) {
+            context.beginScene(0, 0, 1);
+            context.renderWorldBackdrop();
+            if (time >= 6 && time < 13.5 || time >= 24 && time < 32 || time >= 36 && time < 40) {
+                showSearch(context, time);
+            } else {
+                showContainers(context, time);
+            }
+            context.endScene();
+        }
+
+        private void showSearch(TutorialRenderContext context, double time) {
+            boolean after = time >= 24;
+            boolean history = time >= 27;
+            boolean all = time >= 36;
+            int letters = after ? 0 : (int) (3 * context.transition(time, 6.7, 8));
+            double tab = context.transition(time, 25, 26.5);
+            double move = all ? context.transition(time, 36.5, 38.4)
+                    : after ? context.transition(time, 28, 29.8) : context.transition(time, 10, 11.6);
+            context.renderSearch(letters, after, history, move >= 1 && !all, move >= 1 && all);
+            double x = all ? 240 : after ? lerp(186, 316, tab) : 183;
+            double y = all ? 88 : after ? lerp(69, 35, tab) : 57;
+            context.renderCursor(lerp(x, all ? 276 : 222, move), lerp(y, all ? 159 : 88, move),
+                    time >= 12.8 && time < 13.5 || time >= 26.5 && time < 27
+                    || time >= 31.3 && time < 32 || time >= 39.3);
+        }
+
+        private void showContainers(TutorialRenderContext context, double time) {
+            int source = StorageHighlightPalette.sourceArgb();
+            int destination = StorageHighlightPalette.destinationArgb();
+            boolean locate = time >= 13.5 && time < 18;
+            boolean left = time >= 21.7;
+            boolean right = time >= 22.8 && time < 24 || time >= 40;
+            context.renderChest(LEFT, 142, 44, time >= 20.3 && time < 23 ? 1 : 0, left ? destination : 0);
+            context.renderChest(RIGHT, 142, 44, time >= 21.4 && time < 24 ? 1 : 0,
+                    locate ? source : right ? destination : 0);
+            if (locate) {
+                context.renderBadge(RIGHT, 48, Component.translatable("quickstackcraft.tutorial.search.stored"), source, null);
+            } else if (time >= 32) {
+                context.renderBadge(LEFT, 48, Component.literal("10, -60, 8"), destination, null);
+                if (right) context.renderBadge(RIGHT, 48, Component.literal("14, -60, 8"), destination, null);
+            }
+
+            var items = new ArrayList<TutorialRenderContext.SlotItem>();
+            if (time < 20.5) items.add(slot(9, new ItemStack(Items.IRON_INGOT, 17)));
+            if (time < 21.6) items.add(slot(10, new ItemStack(Items.DIAMOND, 6)));
+            items.add(slot(11, new ItemStack(Items.APPLE, 3)));
+            context.renderInventoryGui(INVENTORY, 7, 1, items);
+            if (time < 6 || time >= 18 && time < 20.5) {
+                boolean find = time < 6;
+                double move = context.transition(time, find ? 1 : 18, find ? 3 : 19.3);
+                context.renderInventoryToolbar(INVENTORY, 7, 1, find ? TutorialRenderContext.InventoryAction.FIND
+                        : TutorialRenderContext.InventoryAction.QUICK_STACK, move >= 1);
+                if (!find && move >= 1) {
+                    context.renderCandidate(INVENTORY, 7, 1, 9, 0);
+                    context.renderCandidate(INVENTORY, 7, 1, 10, 0);
+                }
+                context.renderCursor(lerp(214, find ? 302 : 286, move), lerp(35, find ? 19 : 77, move),
+                        find ? time >= 5 && time < 5.7 : time >= 20);
+            } else if (time >= 20.5 && time < 22.8) {
+                boolean iron = time < 21.6;
+                double p = iron ? context.transition(time, 20.5, 21.6) : context.transition(time, 21.6, 22.8);
+                context.renderItem(iron ? new ItemStack(Items.IRON_INGOT, 17) : new ItemStack(Items.DIAMOND, 6),
+                        lerp(iron ? 168 : 186, iron ? LEFT : RIGHT, p), curve(99, 16, 30, 109, p), 1);
+            }
+        }
+    }
+
     private static final class CraftNearbyScene extends BaseScene {
         private CraftNearbyScene() {
-            super("craft_nearby", 25.0D);
+            super("craft_nearby", 36.0D);
         }
 
         @Override
@@ -329,11 +424,17 @@ public final class TutorialScenes {
             if (time < 10.0D) return caption(2);
             if (time < 15.0D) return caption(3);
             if (time < 20.0D) return caption(4);
-            return caption(5);
+            if (time < 25.0D) return caption(5);
+            if (time < 30.0D) return caption(6);
+            return caption(7);
         }
 
         @Override
         public void render(TutorialRenderContext context, double time) {
+            if (time >= 25) {
+                renderBatch(context, time);
+                return;
+            }
             double camera = context.transition(time, 8.5D, 10.0D);
             context.beginScene(lerp(0.0D, 8.0D, camera), 0.0D, lerp(1.0D, 1.06D, camera));
             context.renderWorldBackdrop();
@@ -344,9 +445,7 @@ public final class TutorialScenes {
             } else {
                 chestOpen = (float) (1.0D - context.transition(time, 4.2D, 5.2D));
             }
-            int sourceOutline = time >= 18.5D && time < 24.0D
-                    ? StorageHighlightPalette.destinationArgb() : 0;
-            context.renderChest(388, 144, 44.0F, chestOpen, sourceOutline);
+            context.renderChest(388, 144, 44.0F, chestOpen, 0);
             if (time >= 5.0D && time < 10.2D) {
                 context.renderBlock(new ItemStack(Blocks.CRAFTING_TABLE), 309, 128, 2.6F,
                         time >= 8.5D
@@ -354,7 +453,7 @@ public final class TutorialScenes {
             }
 
             if (time < 5.0D) {
-                context.renderChestGui(275, 4, 0.52F, List.of(
+                context.renderChestGui(148, 6, 0.96F, List.of(
                         slot(0, new ItemStack(Items.IRON_INGOT, 3)),
                         slot(1, new ItemStack(Items.STICK, 2))));
             } else if (time < 10.2D) {
@@ -386,6 +485,11 @@ public final class TutorialScenes {
                 context.renderRecipeBook(31, 5, 0.78F,
                         new ItemStack(Items.IRON_PICKAXE), recipeSelected);
 
+                if (time >= 20.0D) {
+                    context.renderCursor(249, 38, false);
+                    context.renderBadge(186, 149, Component.translatable(
+                            "quickstackcraft.message.craft_ready.one_item"), 0xFF71E4E8, null);
+                }
                 if (time >= 12.0D && time < 15.5D) {
                     double cursorMove = context.transition(time, 12.0D, 14.0D);
                     context.renderCursor(lerp(98, 95, cursorMove), lerp(15, 39, cursorMove),
@@ -402,6 +506,36 @@ public final class TutorialScenes {
                         }
                     }
                 }
+            }
+            context.endScene();
+        }
+
+        private void renderBatch(TutorialRenderContext context, double time) {
+            context.beginScene(0, 0, 1);
+            context.renderWorldBackdrop();
+            boolean filled = time >= 31.4;
+            context.renderChest(388, 144, 44, 1, 0);
+            if (time < 29.2) {
+                context.renderChestGui(148, 6, 0.96F, List.of(
+                        slot(0, new ItemStack(Items.IRON_INGOT, 9)),
+                        slot(1, new ItemStack(Items.STICK, 6))));
+            } else {
+                List<TutorialRenderContext.SlotItem> grid = new ArrayList<>();
+                if (filled) {
+                    for (int i = 0; i < 3; i++) grid.add(slot(i, new ItemStack(Items.IRON_INGOT, 3)));
+                    grid.add(slot(4, new ItemStack(Items.STICK, 3)));
+                    grid.add(slot(7, new ItemStack(Items.STICK, 3)));
+                }
+                context.renderRecipeBook(31, 5, 0.78F, new ItemStack(Items.IRON_PICKAXE), filled);
+                context.renderCraftingGui(146, 5, 0.78F, grid,
+                        filled ? new ItemStack(Items.IRON_PICKAXE) : ItemStack.EMPTY);
+                if (!filled) {
+                    double progress = context.transition(time, 29.2, 30.6);
+                    context.renderCursor(lerp(110, 95, progress), lerp(12, 39, progress), time > 30.8);
+                }
+                context.renderBadge(186, 149, filled
+                        ? Component.translatable("quickstackcraft.message.craft_ready", 3)
+                        : Component.translatable("quickstackcraft.tutorial.craft_nearby.shift"), 0xFF71E4E8, null);
             }
             context.endScene();
         }
@@ -423,7 +557,7 @@ public final class TutorialScenes {
         public void render(TutorialRenderContext context, double time) {
             context.beginScene(0.0D, 0.0D, 1.0D);
             context.renderWorldBackdrop();
-            int destinationColor = time >= 11.5D && time < 17.0D
+            int destinationColor = time >= 12.5D
                     ? StorageHighlightPalette.destinationArgb() : 0;
             context.renderChest(392, 145, 42.0F,
                     (float) context.transition(time, 9.5D, 11.0D), destinationColor);
@@ -448,12 +582,17 @@ public final class TutorialScenes {
 
             if (time < 6.8D) {
                 double lockMove = context.transition(time, 2.0D, 4.0D);
-                context.renderCursor(lerp(205, 176, lockMove), lerp(28, 82, lockMove),
+                context.renderCursor(lerp(205, 176, lockMove), lerp(28, 76, lockMove),
                         time >= 4.0D && time < 4.6D);
             } else {
                 boolean pressed = time >= 9.0D && time < 9.6D;
                 context.renderInventoryToolbar(inventoryX, inventoryY, inventoryScale,
                         TutorialRenderContext.InventoryAction.DUMP, pressed);
+                if (time >= 8.8 && time < 9.8) {
+                    context.renderCandidate(inventoryX, inventoryY, inventoryScale, 9, 2);
+                    context.renderCandidate(inventoryX, inventoryY, inventoryScale, 10, 2);
+                    context.renderCandidate(inventoryX, inventoryY, inventoryScale, 11, 2);
+                }
                 double dumpMove = context.transition(time, 6.8D, 9.0D);
                 context.renderCursor(
                         lerp(211, InventoryToolbarLayout.scaledButtonCenterX(

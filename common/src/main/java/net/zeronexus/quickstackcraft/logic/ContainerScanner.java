@@ -4,18 +4,19 @@ import dev.architectury.injectables.annotations.ExpectPlatform;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.Container;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.vehicle.ContainerEntity;
-import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.ChestBlock;
-import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.zeronexus.quickstackcraft.mixin.ContainerLockAccessor;
+import net.zeronexus.quickstackcraft.mixin.LootTableAccessor;
 import net.zeronexus.quickstackcraft.util.ContainerAccess;
 
 import java.util.ArrayList;
@@ -95,17 +96,30 @@ public final class ContainerScanner {
         return results;
     }
 
+    /** Do not open a locked container or generate its loot during a passive scan. */
+    private static boolean unavailable(BlockEntity entity) {
+        if (entity == null || entity.isRemoved()) return true;
+        if (entity instanceof ContainerLockAccessor locked
+                && !locked.quickstackcraft$lock().unlocksWith(ItemStack.EMPTY)) return true;
+        return entity instanceof LootTableAccessor storage && storage.quickstackcraft$lootTable() != null;
+    }
+
     /**
      * Extract a Container from a BlockEntity, handling double chest merging and locked containers.
      * Returns null if the block entity is not a valid container.
      */
     private static Container getContainerFromBlockEntity(Level level, BlockPos pos, BlockEntity be, Set<BlockPos> processed) {
+        if (unavailable(be)) return null;
         BlockState state = level.getBlockState(pos);
 
         // Handle vanilla double chests - only process LEFT and SINGLE to avoid duplicates
         if (state.getBlock() instanceof ChestBlock chestBlock) {
             if (state.hasProperty(ChestBlock.TYPE)) {
                 ChestType type = state.getValue(ChestBlock.TYPE);
+                if (type == ChestType.LEFT) {
+                    BlockPos other = pos.relative(ChestBlock.getConnectedDirection(state));
+                    if (!level.hasChunkAt(other) || unavailable(level.getBlockEntity(other))) return null;
+                }
                 if (type == ChestType.RIGHT) {
                     processed.add(pos);
                     return null;
@@ -163,7 +177,7 @@ public final class ContainerScanner {
      */
     private static Container getContainerFromEntity(Entity entity) {
         // Chest boats, chest minecarts, hopper minecarts
-        if (entity instanceof ContainerEntity ce) {
+        if (entity instanceof ContainerEntity ce && ce.getLootTable() == null) {
             return ce;
         }
         // TODO: Donkeys/mules/llamas need an accessor mixin for their inventory

@@ -10,10 +10,12 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.zeronexus.quickstackcraft.client.InventoryPreview;
+import net.zeronexus.quickstackcraft.client.StoragePanel;
+import net.zeronexus.quickstackcraft.client.StorageKey;
 import net.zeronexus.quickstackcraft.client.InventoryToolbarLayout;
 import net.zeronexus.quickstackcraft.client.UiIcon;
 import net.zeronexus.quickstackcraft.client.ToolbarPreferences;
-import net.zeronexus.quickstackcraft.client.UiIconButton;
 
 import java.util.List;
 
@@ -43,15 +45,15 @@ final class MinecraftTutorialRenderContext implements TutorialRenderContext {
             new ResourceLocation("recipe_book/tab_selected");
     private static final ResourceLocation FILTER_DISABLED =
             new ResourceLocation("recipe_book/filter_disabled");
+    private static final Button FIND_BUTTON = StorageKey.find(InventoryToolbarLayout.SEARCH_X, InventoryToolbarLayout.UTILITIES_Y, button -> {});
     private static final Button QUICK_STACK_BUTTON =
             textToolbarButton(InventoryToolbarLayout.QUICK_STACK_LABEL, 0);
     private static final Button RESTOCK_BUTTON =
             textToolbarButton(InventoryToolbarLayout.RESTOCK_LABEL, 1);
     private static final Button DUMP_BUTTON =
             textToolbarButton(InventoryToolbarLayout.DUMP_LABEL, 2);
-    private static final UiIconButton SETTINGS_BUTTON = new UiIconButton(
-            InventoryToolbarLayout.buttonX(0, 3), InventoryToolbarLayout.OFFSET_Y,
-            InventoryToolbarLayout.BUTTON_SIZE, UiIcon.SETTINGS, Component.empty(), button -> {});
+    private static final Button SETTINGS_BUTTON = StorageKey.settings(
+            InventoryToolbarLayout.SETTINGS_X, InventoryToolbarLayout.UTILITIES_Y, button -> {});
     private static EditBox recipeSearch;
 
     private final GuiGraphics graphics;
@@ -137,6 +139,7 @@ final class MinecraftTutorialRenderContext implements TutorialRenderContext {
         pose.translate(centerX, centerY, 100.0F);
         pose.scale(scale, scale, 1.0F);
         graphics.renderItem(stack, -8, -8);
+        if (stack.getCount() > 1) graphics.renderItemDecorations(minecraft.font, stack, -8, -8);
         pose.popPose();
         TutorialGraphicsBridge.resetDepth(graphics);
         if (outlineColor != 0) {
@@ -188,6 +191,8 @@ final class MinecraftTutorialRenderContext implements TutorialRenderContext {
         withGuiScale(x, y, scale, () -> {
             graphics.drawString(minecraft.font, Component.translatable("container.crafting"),
                     97, 8, 0xFF404040, false);
+            renderPlayer();
+            TutorialGraphicsBridge.blitSprite(graphics, RECIPE_BOOK_BUTTON, 104, 61, 20, 18);
             for (SlotItem item : items) {
                 int slot = item.slot();
                 int slotX;
@@ -204,11 +209,37 @@ final class MinecraftTutorialRenderContext implements TutorialRenderContext {
             }
             if (toolbar.visible()) {
                 graphics.pose().pushPose();
-                graphics.pose().translate(toolbar.offsetX(), toolbar.offsetY(), 0);
-                renderInventoryToolbarLocal(null, false);
+                var position = InventoryToolbarLayout.inventoryPosition(0, 20, 176, 186, toolbar, false);
+                graphics.pose().translate(position.x() - InventoryToolbarLayout.OFFSET_X,
+                        position.y() - 20 - InventoryToolbarLayout.OFFSET_Y, 0);
+                renderActions(null, false);
+                graphics.pose().popPose();
+                graphics.pose().pushPose();
+                graphics.pose().translate(position.searchX() - InventoryToolbarLayout.SEARCH_X,
+                        position.utilityY() - 20 - InventoryToolbarLayout.UTILITIES_Y, 0);
+                renderTools(null, false);
                 graphics.pose().popPose();
             }
         });
+    }
+
+    private void renderPlayer() {
+        if (minecraft.player == null || minecraft.player.isSleeping()) return;
+        // The portrait's clipping rectangle and its model must use the same screen coordinates.
+        PoseStack pose = graphics.pose();
+        var matrix = pose.last().pose();
+        float x = matrix.m30(), y = matrix.m31(), sx = matrix.m00(), sy = matrix.m11();
+        int size = Math.max(1, Math.round(30 * sy));
+        pose.pushPose();
+        try {
+            // Keep the inventory layer's depth when converting its x and y to screen coordinates.
+            pose.setIdentity();
+            pose.translate(0, 0, matrix.m32());
+            net.minecraft.client.gui.screens.inventory.InventoryScreen.renderEntityInInventoryFollowsMouse(
+                    graphics, Math.round(x + 51 * sx), Math.round(y + 75 * sy), size, -22, 0, minecraft.player);
+        } finally {
+            pose.popPose();
+        }
     }
 
     @Override
@@ -221,16 +252,20 @@ final class MinecraftTutorialRenderContext implements TutorialRenderContext {
     }
 
     @Override
-    public void renderButtonSettings(int x, int y, boolean visible, int offsetX, int offsetY) {
+    public void renderButtonSettings(int x, int y, ToolbarPreferences toolbar) {
         withGuiScale(x, y, 0.75F, () -> {
             graphics.fill(0, 0, 228, 168, 0xF0111315);
             graphics.renderOutline(0, 0, 228, 168, 0xFF7A7A7A);
             graphics.drawCenteredString(minecraft.font,
                     Component.translatable("quickstackcraft.config.section.buttons"), 114, 8, 0xFFFFFFFF);
-            demoButton(8, 25, 104, "quickstackcraft.config.inventory_buttons", false);
-            demoButton(114, 25, 106, "quickstackcraft.config.storage_buttons", true);
-            demoButton(8, 49, 212, visible ? "quickstackcraft.config.buttons_shown"
+            StoragePanel.tab(graphics, minecraft.font, 8, 25, 104,
+                    Component.translatable("quickstackcraft.config.inventory_buttons"), StoragePanel.AQUA, true, false);
+            StoragePanel.tab(graphics, minecraft.font, 114, 25, 106,
+                    Component.translatable("quickstackcraft.config.storage_buttons"), StoragePanel.AQUA, false, false);
+            demoButton(8, 49, 104, toolbar.visible() ? "quickstackcraft.config.buttons_shown"
                     : "quickstackcraft.config.buttons_hidden", true);
+            demoButton(114, 49, 106, toolbar.above() ? "quickstackcraft.config.above"
+                    : "quickstackcraft.config.inside", toolbar.visible());
             graphics.drawString(minecraft.font, Component.translatable("quickstackcraft.config.button_offset_x"),
                     8, 82, 0xFFE4E4E4, false);
             graphics.drawString(minecraft.font, Component.translatable("quickstackcraft.config.button_offset_y"),
@@ -239,7 +274,7 @@ final class MinecraftTutorialRenderContext implements TutorialRenderContext {
                 int top = 76 + row * 25;
                 graphics.fill(161, top, 220, top + 20, 0xFF000000);
                 graphics.renderOutline(161, top, 59, 20, 0xFFA0A0A0);
-                graphics.drawString(minecraft.font, Integer.toString(row == 0 ? offsetX : offsetY),
+                graphics.drawString(minecraft.font, Integer.toString(row == 0 ? toolbar.offsetX() : toolbar.offsetY()),
                         165, top + 6, 0xFFE4E4E4, false);
             }
             demoButton(8, 132, 212, "quickstackcraft.config.reset_button_position", true);
@@ -313,12 +348,15 @@ final class MinecraftTutorialRenderContext implements TutorialRenderContext {
         pose.translate(centerX, centerY, 220.0D);
         pose.scale(scale, scale, 1.0F);
         graphics.renderItem(stack, -8, -8);
+        if (stack.getCount() > 1) graphics.renderItemDecorations(minecraft.font, stack, -8, -8);
         pose.popPose();
         TutorialGraphicsBridge.resetDepth(graphics);
     }
 
     @Override
     public void renderCursor(double x, double y, boolean pressed) {
+        graphics.pose().pushPose();
+        graphics.pose().translate(0, 0, 420);
         int px = (int) Math.round(x);
         int py = (int) Math.round(y);
         int shadow = 0xFF202020;
@@ -332,12 +370,68 @@ final class MinecraftTutorialRenderContext implements TutorialRenderContext {
         if (pressed) {
             graphics.renderOutline(px - 4, py - 4, 18, 18, 0xFFFFD36A);
         }
+        graphics.pose().popPose();
     }
 
     @Override
     public void renderInventoryToolbar(
             int x, int y, float scale, InventoryAction action, boolean pressed) {
         withGuiScale(x, y, scale, () -> renderInventoryToolbarLocal(action, pressed));
+    }
+
+    @Override
+    public void renderCandidate(int x, int y, float scale, int slot, int action) {
+        withGuiScale(x, y, scale, () -> {
+            graphics.pose().translate(0, 0, 230);
+            InventoryPreview.mark(graphics, 8 + (slot % 9) * 18,
+                    slot < 9 ? 142 : 84 + ((slot - 9) / 9) * 18, StorageKey.accent(action));
+        });
+    }
+
+    private static Component findText(String name, Object... args) {
+        return Component.translatable("quickstackcraft.find." + name, args);
+    }
+
+    @Override
+    public void renderSearch(int letters, boolean after, boolean history, boolean hovered, boolean highlightAll) {
+        withGuiScale(86, 5, 0.87F, () -> {
+            Font font = minecraft.font;
+            StoragePanel.draw(graphics, 0, 0, 354, 193);
+            graphics.drawCenteredString(font, findText("title"), 177, 8, StoragePanel.PAPER);
+            StoragePanel.tab(graphics, font, 12, 26, 164, findText("live"), StoragePanel.AQUA, !history, false);
+            StoragePanel.tab(graphics, font, 178, 26, 164, findText("last"), StoragePanel.GOLD, history, false);
+            StoragePanel.columns(graphics, font, 0, 0, 354, history, false);
+            graphics.fill(29, 52, 322, 68, StoragePanel.PAPER);
+            graphics.fill(30, 53, 321, 67, 0xFF080A0C);
+            graphics.drawString(font, letters == 0 ? findText("search") : Component.literal("dia".substring(0, letters)),
+                    37, 56, letters == 0 ? StoragePanel.LABEL : StoragePanel.PAPER, false);
+            if (letters > 0) {
+                StoragePanel.key(graphics, 324, 52, 18, 16, StoragePanel.PAPER, false);
+                graphics.drawCenteredString(font, "×", 333, 56, StoragePanel.PAPER);
+            }
+            ItemStack diamond = new ItemStack(Items.DIAMOND);
+            ItemStack iron = new ItemStack(Items.IRON_INGOT);
+            if (history) {
+                StoragePanel.row(graphics, font, 12, 85, 330, iron, iron.getHoverName(),
+                        null, Component.literal("10, -60, 8"), hovered);
+                StoragePanel.row(graphics, font, 12, 106, 330, diamond, diamond.getHoverName(),
+                        null, Component.literal("14, -60, 8"), false);
+                StoragePanel.key(graphics, 169, 168, 99, 18, StoragePanel.GOLD, highlightAll);
+                graphics.drawCenteredString(font, findText("all"), 218, 173, StoragePanel.PAPER);
+            } else {
+                StoragePanel.row(graphics, font, 12, 85, 330, diamond, diamond.getHoverName(),
+                        Component.literal(after ? "0" : "6"), Component.literal(after ? "15" : "9"), hovered);
+                if (letters == 0) {
+                    StoragePanel.row(graphics, font, 12, 106, 330, iron, iron.getHoverName(),
+                            Component.literal(after ? "0" : "17"), Component.literal(after ? "38" : "21"), false);
+                }
+            }
+            graphics.drawCenteredString(font, findText(history ? "choose" : "select"), 177, 153, StoragePanel.LABEL);
+            graphics.drawString(font, findText(history ? "samples" : "types", letters == 0 ? 2 : 1),
+                    14, 173, StoragePanel.LABEL, false);
+            StoragePanel.key(graphics, 272, 168, 70, 18, StoragePanel.PAPER, false);
+            graphics.drawCenteredString(font, Component.translatable("gui.back"), 307, 173, StoragePanel.PAPER);
+        });
     }
 
     @Override
@@ -394,10 +488,19 @@ final class MinecraftTutorialRenderContext implements TutorialRenderContext {
     }
 
     private void renderInventoryToolbarLocal(InventoryAction action, boolean pressed) {
+        renderTools(action, pressed);
+        renderActions(action, pressed);
+    }
+
+    private void renderTools(InventoryAction action, boolean pressed) {
+        renderToolbarWidget(FIND_BUTTON, pressed && action == InventoryAction.FIND);
+        renderToolbarWidget(SETTINGS_BUTTON, false);
+    }
+
+    private void renderActions(InventoryAction action, boolean pressed) {
         renderToolbarWidget(QUICK_STACK_BUTTON, pressed && action == InventoryAction.QUICK_STACK);
         renderToolbarWidget(RESTOCK_BUTTON, pressed && action == InventoryAction.RESTOCK);
         renderToolbarWidget(DUMP_BUTTON, pressed && action == InventoryAction.DUMP);
-        renderToolbarWidget(SETTINGS_BUTTON, false);
     }
 
     private void renderToolbarWidget(Button button, boolean hovered) {
@@ -407,9 +510,7 @@ final class MinecraftTutorialRenderContext implements TutorialRenderContext {
     }
 
     private static Button textToolbarButton(String text, int index) {
-        return Button.builder(Component.literal(text), button -> {})
-                .bounds(InventoryToolbarLayout.buttonX(0, index), InventoryToolbarLayout.OFFSET_Y,
-                        InventoryToolbarLayout.BUTTON_SIZE, InventoryToolbarLayout.BUTTON_SIZE)
-                .build();
+        return StorageKey.letter(InventoryToolbarLayout.buttonX(0, index),
+                InventoryToolbarLayout.OFFSET_Y, index, text, button -> {});
     }
 }

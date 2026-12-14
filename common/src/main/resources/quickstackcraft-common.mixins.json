@@ -4,10 +4,13 @@
     "compatibilityLevel": "JAVA_17",
     "minVersion": "0.8",
     "mixins": [
-        "CompoundContainerAccessor"
+        "CompoundContainerAccessor",
+        "ContainerLockAccessor",
+        "LootTableAccessor"
     ],
     "client": [
         "AbstractContainerScreenMixin",
+        "ContainerFeedbackMixin",
         "LevelRendererMixin",
         "RecipeBookComponentMixin"
     ],

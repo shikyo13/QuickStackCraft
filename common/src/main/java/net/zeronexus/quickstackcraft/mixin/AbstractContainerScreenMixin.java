@@ -15,6 +15,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.ChatFormatting;
 import java.util.ArrayList;
 import java.util.List;
+import net.zeronexus.quickstackcraft.client.ContainerFeedback;
+import net.zeronexus.quickstackcraft.client.StoragePanel;
 import net.zeronexus.quickstackcraft.client.ClientFavoritesCache;
 import net.zeronexus.quickstackcraft.client.ClientPreferences;
 import net.zeronexus.quickstackcraft.client.InventoryToolbarLayout;
@@ -39,13 +41,64 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(AbstractContainerScreen.class)
-public abstract class AbstractContainerScreenMixin<T extends AbstractContainerMenu> extends Screen {
+public abstract class AbstractContainerScreenMixin<T extends AbstractContainerMenu> extends Screen implements ContainerFeedback {
+
+    @Unique private List<net.minecraft.util.FormattedCharSequence> quickstackcraft$feedback;
+    @Unique private long quickstackcraft$feedbackUntil;
+    @Unique private int quickstackcraft$accent;
+    @Unique private int quickstackcraft$feedbackWidth;
+
+    @Override
+    public void quickstackcraft$showContainerResult(Component message, boolean source) {
+        quickstackcraft$feedback = font.split(message, Math.max(1, width - 24));
+        int longest = 0;
+        for (var line : quickstackcraft$feedback) longest = Math.max(longest, font.width(line));
+        quickstackcraft$feedbackWidth = (longest + 15) / 2;
+        quickstackcraft$accent = source ? StoragePanel.AQUA : StoragePanel.GOLD;
+        quickstackcraft$feedbackUntil = net.minecraft.Util.getMillis() + 3000;
+    }
+
+    @Unique
+    private void quickstackcraft$drawFeedback(GuiGraphics graphics) {
+        if (quickstackcraft$feedback == null) return;
+        if (net.minecraft.Util.getMillis() >= quickstackcraft$feedbackUntil) {
+            quickstackcraft$feedback = null;
+            return;
+        }
+        int center = width / 2;
+        int extent = quickstackcraft$feedback.size() * (font.lineHeight + 1) + 6;
+        int below = topPos + imageHeight + 5;
+        // Keep the result clear of the controls above the inventory or open storage.
+        int top = topPos - extent - 5;
+        if (quickstackcraft$storageButtons.length != 0 && quickstackcraft$storageButtons[0].visible) {
+            top = Math.min(top, quickstackcraft$storageButtons[0].getY() - extent - 3);
+        } else if ((Object) this instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen) {
+            top -= 17;
+        }
+        if (top < 2 && below + extent <= height - 2) top = below;
+        top = Math.max(2, top);
+        int left = center - quickstackcraft$feedbackWidth;
+        graphics.pose().pushPose();
+        graphics.pose().translate(0, 0, 260);
+        graphics.fill(left, top, center + quickstackcraft$feedbackWidth, top + extent, 0xF010191F);
+        graphics.fill(left, top, left + 2, top + extent, quickstackcraft$accent);
+        int y = top + 4;
+        for (var line : quickstackcraft$feedback) {
+            graphics.drawCenteredString(font, line, center, y, quickstackcraft$accent);
+            y += font.lineHeight + 1;
+        }
+        graphics.pose().popPose();
+    }
 
     @Shadow protected T menu;
     @Shadow protected int leftPos;
+    @Shadow protected int imageHeight;
     @Shadow protected int topPos;
     @Shadow protected Slot hoveredSlot;
 
+    @Unique private ToolbarPreferences quickstackcraft$placed;
+    @Unique private int quickstackcraft$anchorLeft;
+    @Unique private int quickstackcraft$anchorTop;
     @Unique private Button[] quickstackcraft$storageButtons = new Button[0];
 
     @Shadow
@@ -58,6 +111,7 @@ public abstract class AbstractContainerScreenMixin<T extends AbstractContainerMe
     @Inject(method = "init", at = @At("TAIL"))
     private void quickstackcraft$addOpenStorageButtons(CallbackInfo ci) {
         quickstackcraft$storageButtons = new Button[0];
+        quickstackcraft$placed = null;
         if ((Object) this instanceof QuickStackConfigScreen) {
             return;
         }
@@ -95,11 +149,12 @@ public abstract class AbstractContainerScreenMixin<T extends AbstractContainerMe
     @Inject(method = "render", at = @At("TAIL"))
     private void quickstackcraft$hoverStorageLesson(GuiGraphics graphics, int mouseX, int mouseY,
                                                    float delta, CallbackInfo ci) {
+        quickstackcraft$drawFeedback(graphics);
         if (quickstackcraft$storageButtons.length > 0) {
             int chapter = -1;
             for (int index = 0; index < quickstackcraft$storageButtons.length; index++) {
                 Button button = quickstackcraft$storageButtons[index];
-                if (button.visible && button.isMouseOver(mouseX, mouseY)) chapter = index == 2 ? 3 : 0;
+                if (button.visible && button.isMouseOver(mouseX, mouseY)) chapter = index == 2 ? TutorialHover.BUTTONS : TutorialHover.STACK;
             }
             TutorialHover.update(this, graphics, mouseX, mouseY, chapter);
         }
@@ -111,12 +166,15 @@ public abstract class AbstractContainerScreenMixin<T extends AbstractContainerMe
             return;
         }
         ToolbarPreferences preferences = ClientPreferences.storageToolbar();
-        InventoryToolbarLayout.Position position = InventoryToolbarLayout.position(
-                this.leftPos + 2, Math.max(2, this.topPos - 20), 3, 18, 2,
-                this.width, this.height, preferences);
+        if (preferences == quickstackcraft$placed && leftPos == quickstackcraft$anchorLeft
+                && topPos == quickstackcraft$anchorTop) return;
+        quickstackcraft$placed = preferences;
+        quickstackcraft$anchorLeft = leftPos;
+        quickstackcraft$anchorTop = topPos;
+        var position = InventoryToolbarLayout.storagePosition(leftPos, topPos, width, height, preferences);
         for (int index = 0; index < quickstackcraft$storageButtons.length; index++) {
             Button button = quickstackcraft$storageButtons[index];
-            button.setPosition(position.x() + index * 20, position.y());
+            button.setPosition(position.buttonX(index), position.buttonY(index));
             button.visible = preferences.visible();
             button.active = preferences.visible();
         }

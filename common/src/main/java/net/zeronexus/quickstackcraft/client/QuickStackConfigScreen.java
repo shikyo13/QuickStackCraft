@@ -222,13 +222,13 @@ public class QuickStackConfigScreen extends AbstractContainerScreen<QuickStackCo
         for (Tab tab : Tab.values()) {
             int width = tab == Tab.BUTTONS ? layout.contentLeft() + layout.contentWidth() - x
                     : available * (font.width(Component.translatable(tab.translationKey)) + 8) / totalLabelWidth;
-            Button button = addButton(x, layout.tabY(), width, 20,
-                    Component.translatable(tab.translationKey),
-                    Component.translatable(tab.translationKey + ".tooltip"),
-                    pressed -> {
+            Button button = StoragePanel.tab(font, x, layout.tabY(), width,
+                    Component.translatable(tab.translationKey), pressed -> {
                         activeTab = tab;
                         rebuildSettingsWidgets();
                     });
+            button.setTooltip(Tooltip.create(Component.translatable(tab.translationKey + ".tooltip")));
+            addSettingsWidget(button);
             button.active = activeTab != tab;
             x += width + gap;
         }
@@ -368,7 +368,7 @@ public class QuickStackConfigScreen extends AbstractContainerScreen<QuickStackCo
         int width = layout.contentWidth();
 
         int swatchGap = 3;
-        int swatchSize = Math.min(20, (width - swatchGap * (COLOR_PRESETS.length - 1)) / COLOR_PRESETS.length);
+        int swatchSize = Math.min(20, (width - 78 - swatchGap * (COLOR_PRESETS.length - 1)) / COLOR_PRESETS.length);
         int swatchX = x;
         for (String color : COLOR_PRESETS) {
             ColorSwatchButton swatch = new ColorSwatchButton(
@@ -379,6 +379,14 @@ public class QuickStackConfigScreen extends AbstractContainerScreen<QuickStackCo
             swatchX += swatchSize + swatchGap;
         }
 
+        addButton(x + width - 74, y, 74, 20, Component.translatable("quickstackcraft.config.defaults"),
+                Component.translatable("quickstackcraft.config.defaults.tooltip"), button -> {
+                    outlineColor = ClientPreferences.DEFAULT_RGB;
+                    outlineOpacity = ClientPreferences.DEFAULT_OPACITY;
+                    outlineLifetimeMs = ClientPreferences.DEFAULT_LIFETIME_MS;
+                    transferAnimations = true;
+                    markClientDirty();
+                }).active = !saving;
         y += 22;
         colorBox = new EditBox(this.font, x, y, width, 20,
                 Component.translatable("quickstackcraft.config.color"));
@@ -424,21 +432,32 @@ public class QuickStackConfigScreen extends AbstractContainerScreen<QuickStackCo
         for (int index = 0; index < 2; index++) {
             boolean storage = index == 1;
             String key = storage ? "storage_buttons" : "inventory_buttons";
-            Button target = addButton(x + index * (half + 2), y, half, 20,
-                    Component.translatable("quickstackcraft.config." + key),
-                    Component.translatable("quickstackcraft.config." + key + ".tooltip"), pressed -> {
+            Button target = StoragePanel.tab(font, x + index * (half + 2), y, half,
+                    Component.translatable("quickstackcraft.config." + key), pressed -> {
                         editingStorageToolbar = storage;
                         rebuildSettingsWidgets();
                     });
+            target.setTooltip(Tooltip.create(Component.translatable("quickstackcraft.config." + key + ".tooltip")));
+            addSettingsWidget(target);
             target.active = storage != editingStorageToolbar;
         }
         ToolbarPreferences toolbar = selectedToolbar();
-        addButton(x, y + 22, width, 20,
+        if (!editingStorageToolbar) {
+            addButton(x + half + 2, y + 22, half, 20, Component.translatable(toolbar.above()
+                            ? "quickstackcraft.config.above" : "quickstackcraft.config.inside"),
+                    Component.translatable("quickstackcraft.config.placement.tooltip"), pressed -> {
+                        ToolbarPreferences current = selectedToolbar();
+                        setSelectedToolbar(new ToolbarPreferences(current.visible(), current.offsetX(),
+                                current.offsetY(), !current.above()));
+                        rebuildSettingsWidgets();
+                    }).active = toolbar.visible();
+        }
+        addButton(x, y + 22, editingStorageToolbar ? width : half, 20,
                 Component.translatable(toolbar.visible()
                         ? "quickstackcraft.config.buttons_shown" : "quickstackcraft.config.buttons_hidden"),
                 Component.translatable("quickstackcraft.config.buttons_visibility.tooltip"), pressed -> {
                     ToolbarPreferences current = selectedToolbar();
-                    setSelectedToolbar(new ToolbarPreferences(!current.visible(), current.offsetX(), current.offsetY()));
+                    setSelectedToolbar(new ToolbarPreferences(!current.visible(), current.offsetX(), current.offsetY(), current.above()));
                     rebuildSettingsWidgets();
                 });
         addToolbarOffset(x, y + 44, width, true, toolbar.offsetX());
@@ -475,7 +494,7 @@ public class QuickStackConfigScreen extends AbstractContainerScreen<QuickStackCo
             int offset = value.isEmpty() ? 0 : Integer.parseInt(value);
             ToolbarPreferences toolbar = selectedToolbar();
             setSelectedToolbar(new ToolbarPreferences(toolbar.visible(),
-                    horizontal ? offset : toolbar.offsetX(), horizontal ? toolbar.offsetY() : offset));
+                    horizontal ? offset : toolbar.offsetX(), horizontal ? toolbar.offsetY() : offset, toolbar.above()));
         });
         addSettingsWidget(field);
     }
@@ -499,7 +518,7 @@ public class QuickStackConfigScreen extends AbstractContainerScreen<QuickStackCo
                 Component.translatable("quickstackcraft.config.tutorial"),
                 pressed -> {
                     persistClientPreferences();
-                    TutorialScreen.open(this, activeTab == Tab.BUTTONS ? 3 : activeTab == Tab.STORAGE ? 2 : 0);
+                    TutorialScreen.open(this, activeTab == Tab.BUTTONS ? 4 : activeTab == Tab.STORAGE ? 3 : 0);
                 });
         tutorial.active = !saving;
         UiIconButton about = addIconButton(layout.contentLeft() + 24, y, 20, UiIcon.ABOUT,
@@ -791,8 +810,7 @@ public class QuickStackConfigScreen extends AbstractContainerScreen<QuickStackCo
         renderBackground(graphics);
         Layout layout = layout();
 
-        graphics.fill(layout.panelLeft(), layout.panelTop(), layout.panelRight(), layout.panelBottom(), 0xEC111315);
-        graphics.renderOutline(layout.panelLeft(), layout.panelTop(), layout.panelWidth(), layout.panelHeight(), 0xFF7A7A7A);
+        StoragePanel.draw(graphics, layout.panelLeft(), layout.panelTop(), layout.panelWidth(), layout.panelHeight());
         graphics.drawCenteredString(font, title, width / 2, layout.panelTop() + 8, 0xFFFFFFFF);
 
         int sectionColor = activeTab == Tab.STORAGE ? 0xFF8ED9A0 : 0xFFD6D6D6;

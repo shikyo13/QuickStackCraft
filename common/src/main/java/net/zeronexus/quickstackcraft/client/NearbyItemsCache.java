@@ -14,6 +14,7 @@ import java.util.function.BiConsumer;
 public final class NearbyItemsCache {
 
     private static Map<Item, Integer> nearbyItems = Map.of();
+    private static boolean received;
     private static long lastQueryTick = -100;
     private static long revision = 0;
     private static final int REFRESH_INTERVAL = 20; // 1 second
@@ -27,9 +28,18 @@ public final class NearbyItemsCache {
 
     /** Update the cache with fresh data from the server. */
     public static void update(Map<Item, Integer> items) {
+        received = true;
         if (nearbyItems.equals(items)) return;
         nearbyItems = new HashMap<>(items);
         revision++;
+    }
+
+    static int size() {
+        return nearbyItems.size();
+    }
+
+    public static boolean received() {
+        return received;
     }
 
     /** Check if the cache is stale and needs a server refresh. */
@@ -49,6 +59,7 @@ public final class NearbyItemsCache {
     /** Refresh the next time a recipe viewer needs counts after a local transfer. */
     public static void invalidate() {
         lastQueryTick = -100;
+        received = false;
     }
 
     /** Iterate over all cached item entries. */
@@ -65,6 +76,7 @@ public final class NearbyItemsCache {
     public static void clear() {
         nearbyItems = Map.of();
         lastQueryTick = -100;
+        received = false;
         revision++;
     }
 }

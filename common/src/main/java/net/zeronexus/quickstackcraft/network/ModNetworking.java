@@ -162,6 +162,12 @@ public final class ModNetworking {
                 NearbyItemsScanC2SPacket.CODEC,
                 ModNetworking::handleNearbyItemsScan
         );
+        registerReceiver(
+                NetworkManager.Side.C2S,
+                LocateItemC2SPacket.TYPE,
+                LocateItemC2SPacket.CODEC,
+                ModNetworking::handleLocateItem
+        );
 
         registerClientboundPackets();
     }
@@ -557,24 +563,29 @@ public final class ModNetworking {
                     slot -> FavoritesManager.isFavorited(player, slot) || packet.isLocked(slot),
                     packet.maxTransfer());
 
-            boolean showPreview = !result.isComplete() && fromRecipeBook
+            boolean showPreview = result.missing() > 0 && fromRecipeBook
                     && CraftFromNearbyLogic.clearGridForPreview(player, craftSlots,
                             slot -> FavoritesManager.isFavorited(player, slot) || packet.isLocked(slot));
             activeMenu.broadcastChanges();
 
-            if (result.isComplete()) {
-                player.displayClientMessage(
-                        Component.translatable(result.placed() == 1
-                                ? "quickstackcraft.message.craft_ready.one_item"
-                                : "quickstackcraft.message.craft_ready", result.placed()),
-                        true);
-            } else if (showPreview) {
+            if (showPreview) {
                 player.connection.send(new ClientboundPlaceGhostRecipePacket(activeMenu.containerId, holder));
-            } else {
-                player.displayClientMessage(
-                        Component.translatable("quickstackcraft.message.craft_no_ingredients"),
-                        true);
             }
+            Component feedback;
+            if (result.isComplete()) {
+                feedback = Component.translatable(result.crafts() == 1
+                        ? "quickstackcraft.message.craft_ready.one_item"
+                        : "quickstackcraft.message.craft_ready", result.crafts());
+            } else if (result.gridFull()) {
+                feedback = Component.translatable("quickstackcraft.message.craft_grid_full");
+            } else if (result.missing() > 0) {
+                feedback = Component.translatable(result.missing() == 1
+                        ? "quickstackcraft.message.craft_missing.one"
+                        : "quickstackcraft.message.craft_missing", result.missing());
+            } else {
+                feedback = Component.translatable("quickstackcraft.message.craft_no_ingredients");
+            }
+            player.displayClientMessage(feedback, true);
         });
     }
 
@@ -607,6 +618,45 @@ public final class ModNetworking {
             grid.set(i, ingredients.get(i));
         }
         return grid;
+    }
+
+    private static final Map<ServerPlayer, Long> lastLocateTick = new java.util.WeakHashMap<>();
+
+    private static void handleLocateItem(LocateItemC2SPacket packet, NetworkManager.PacketContext context) {
+        context.queue(() -> {
+            ServerPlayer player = (ServerPlayer) context.getPlayer();
+            if (player.isSpectator() || !player.isAlive()) return;
+            Item item = net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(packet.item()).orElse(null);
+            if (item == null || item == net.minecraft.world.item.Items.AIR) return;
+            long now = player.level().getGameTime();
+            Long previous = lastLocateTick.get(player);
+            if (previous != null && now >= previous && now - previous < 5) return;
+            lastLocateTick.put(player, now);
+
+            var found = new java.util.ArrayList<ContainerAccess>();
+            long total = 0;
+            for (ContainerAccess access : nearbyStorage(player)) {
+                Container storage = access.container();
+                long before = total;
+                for (int i = 0, size = storage.getContainerSize(); i < size; i++) {
+                    ItemStack stack = storage.getItem(i);
+                    if (!stack.isEmpty() && stack.is(item)) total += stack.getCount();
+                }
+                if (total > before) found.add(access);
+            }
+
+            sendToPlayer(player, new ContainerHighlightS2CPacket(
+                    ContainerHighlightS2CPacket.HighlightKind.SOURCE, blockTargets(found), entityTargets(found)));
+            if (found.isEmpty()) {
+                player.displayClientMessage(Component.translatable("quickstackcraft.find.gone",
+                        new ItemStack(item).getHoverName()), true);
+                return;
+            }
+            ContainerAccess first = found.get(0);
+            BlockPos pos = first.isBlockContainer() ? first.blockPos() : first.entity().blockPosition();
+            player.displayClientMessage(Component.translatable("quickstackcraft.find.nearest",
+                    new ItemStack(item).getHoverName(), total, pos.getX(), pos.getY(), pos.getZ()), true);
+        });
     }
 
     private static void handleNearbyItemsScan(NearbyItemsScanC2SPacket packet, NetworkManager.PacketContext context) {
@@ -709,6 +759,7 @@ public final class ModNetworking {
     }
 
     private static List<ContainerAccess> nearbyStorage(ServerPlayer player) {
+        if (player.isSpectator() || !player.isAlive()) return List.of();
         return ContainerScanner.findNearby(
                 player.level(), player.position(), QuickStackSettings.searchRadius, DEFAULT_INCLUDE_ENTITIES);
     }
