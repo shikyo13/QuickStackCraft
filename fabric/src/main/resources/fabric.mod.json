@@ -7,7 +7,7 @@
     "authors": ["${mod_authors}"],
     "contact": {},
     "license": "${mod_license}",
-    "icon": "icon.png",
+    "icon": "assets/quickstackcraft/icon.png",
     "environment": "*",
     "entrypoints": {
         "modmenu": [
