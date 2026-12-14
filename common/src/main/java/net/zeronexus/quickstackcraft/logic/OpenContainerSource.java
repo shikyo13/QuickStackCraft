@@ -92,7 +92,8 @@ public final class OpenContainerSource {
     }
 
     private static List<Slot> sourceSlots(AbstractContainerMenu menu) {
-        if (menu instanceof ChestMenu || menu instanceof ShulkerBoxMenu) {
+        if (menu instanceof ChestMenu || menu instanceof ShulkerBoxMenu
+                || ClassNameRules.isIronChestMenu(menu.getClass())) {
             return menu.slots.stream().filter(OpenContainerSource::isStorageSlot).toList();
         }
 

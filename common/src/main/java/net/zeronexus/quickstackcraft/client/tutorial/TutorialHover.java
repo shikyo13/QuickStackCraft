@@ -8,6 +8,12 @@ import net.minecraft.network.chat.Component;
 
 /** Contextual lessons on the mod's controls, using the player's forward key. */
 public final class TutorialHover {
+    public static final int STACK = 0;
+    public static final int SEARCH = 1;
+    public static final int RESTOCK = 5;
+    public static final int DUMP = 6;
+    public static final int BUTTONS = 7;
+
     private static Screen owner;
     private static int chapter = -1;
     private static long started;
@@ -44,7 +50,12 @@ public final class TutorialHover {
         if (progress >= 1) {
             ready = false;
             started = 0;
-            TutorialScreen.open(screen, targetChapter);
+            switch (targetChapter) {
+                case RESTOCK -> TutorialScreen.openAt(screen, STACK, TutorialScenes.restockStart());
+                case DUMP -> TutorialScreen.openAt(screen, STACK, TutorialScenes.dumpStart());
+                case BUTTONS -> TutorialScreen.openAt(screen, 4, TutorialScenes.buttonsStart());
+                default -> TutorialScreen.open(screen, targetChapter);
+            }
         }
     }
 

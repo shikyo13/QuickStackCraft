@@ -8,6 +8,7 @@ import net.minecraft.world.item.ItemStack;
 import net.zeronexus.quickstackcraft.client.ClientFavoritesCache;
 import net.zeronexus.quickstackcraft.client.NearbyItemsCache;
 import net.zeronexus.quickstackcraft.logic.ChoiceAllocator;
+import net.zeronexus.quickstackcraft.logic.StackGroups;
 import net.zeronexus.quickstackcraft.network.NearbyItemsScanC2SPacket;
 import net.zeronexus.quickstackcraft.util.InventoryUtil;
 
@@ -34,7 +35,7 @@ public final class RecipeViewerTransferHelper {
      */
     public static List<Integer> missingIngredientSlots(List<List<ItemStack>> choices, Player player) {
         long externalLockedMask = ExternalSlotLocks.snapshot();
-        List<StackGroup> groups = collectAvailableItems(player, externalLockedMask);
+        StackGroups groups = collectAvailableItems(player, externalLockedMask);
         List<List<Integer>> allocationOptions = new ArrayList<>();
         List<Integer> requiredSlots = new ArrayList<>();
 
@@ -46,7 +47,7 @@ public final class RecipeViewerTransferHelper {
 
             List<Integer> matchingGroups = new ArrayList<>();
             for (int groupIndex = 0; groupIndex < groups.size(); groupIndex++) {
-                ItemStack available = groups.get(groupIndex).stack();
+                ItemStack available = groups.stack(groupIndex);
                 if (slotChoices.stream().anyMatch(choice -> !choice.isEmpty()
                         && ItemStack.isSameItemSameComponents(available, choice))) {
                     matchingGroups.add(groupIndex);
@@ -58,15 +59,15 @@ public final class RecipeViewerTransferHelper {
 
         Map<Integer, Integer> available = new HashMap<>();
         for (int i = 0; i < groups.size(); i++) {
-            available.put(i, groups.get(i).count());
+            available.put(i, groups.count(i));
         }
         return ChoiceAllocator.allocate(allocationOptions, available, 1).missing().stream()
                 .map(requiredSlots::get)
                 .toList();
     }
 
-    private static List<StackGroup> collectAvailableItems(Player player, long externalLockedMask) {
-        List<StackGroup> available = new ArrayList<>();
+    private static StackGroups collectAvailableItems(Player player, long externalLockedMask) {
+        StackGroups available = new StackGroups();
 
         Inventory inv = player.getInventory();
         for (int i = InventoryUtil.HOTBAR_START; i < InventoryUtil.MAIN_INV_END; i++) {
@@ -74,20 +75,20 @@ public final class RecipeViewerTransferHelper {
                 continue;
             }
             ItemStack stack = inv.getItem(i);
-            addStack(available, stack);
+            available.add(stack);
         }
 
         if (player.containerMenu instanceof CraftingMenu craftingMenu) {
             for (int i = 1; i <= 9; i++) {
-                addStack(available, craftingMenu.getSlot(i).getItem());
+                available.add(craftingMenu.getSlot(i).getItem());
             }
         } else {
             for (int i = 1; i <= 4; i++) {
-                addStack(available, player.inventoryMenu.getSlot(i).getItem());
+                available.add(player.inventoryMenu.getSlot(i).getItem());
             }
         }
 
-        NearbyItemsCache.forEachItem((item, count) -> addStack(available, new ItemStack(item, count)));
+        NearbyItemsCache.forEachItem((item, count) -> available.add(new ItemStack(item, count)));
 
         return available;
     }
@@ -95,24 +96,4 @@ public final class RecipeViewerTransferHelper {
     public static boolean isProtectedInventorySlot(int slot, long externalLockedMask) {
         return ClientFavoritesCache.isFavorited(slot) || SlotMask.contains(externalLockedMask, slot);
     }
-
-    private static void addStack(List<StackGroup> available, ItemStack stack) {
-        if (stack.isEmpty()) {
-            return;
-        }
-        for (int i = 0; i < available.size(); i++) {
-            StackGroup group = available.get(i);
-            if (ItemStack.isSameItemSameComponents(group.stack(), stack)) {
-                available.set(i, new StackGroup(group.stack(), saturatedAdd(group.count(), stack.getCount())));
-                return;
-            }
-        }
-        available.add(new StackGroup(stack.copyWithCount(1), stack.getCount()));
-    }
-
-    private static int saturatedAdd(int left, int right) {
-        return (int) Math.min(Integer.MAX_VALUE, (long) left + right);
-    }
-
-    private record StackGroup(ItemStack stack, int count) {}
 }

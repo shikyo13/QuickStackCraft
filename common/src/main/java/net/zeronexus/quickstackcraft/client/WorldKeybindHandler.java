@@ -35,6 +35,9 @@ public final class WorldKeybindHandler {
             NetworkManager.sendToServer(new StorageListActionC2SPacket(
                     StorageListActionC2SPacket.Action.CYCLE_LOOKED_AT));
         }
+        while (ModKeybinds.FIND_ITEMS.consumeClick()) {
+            NearbyItemsScreen.open(null);
+        }
         while (ModKeybinds.CONFIG.consumeClick()) {
             QuickStackConfigScreen.open(null);
         }

@@ -6,6 +6,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.zeronexus.quickstackcraft.client.StoragePanel;
 import net.zeronexus.quickstackcraft.client.LayeredScreen;
 import net.zeronexus.quickstackcraft.client.UiIcon;
 import net.zeronexus.quickstackcraft.client.UiIconButton;
@@ -17,8 +18,8 @@ import java.util.List;
 
 public final class TutorialScreen extends LayeredScreen {
 
-    private static final int MAX_PANEL_WIDTH = 540;
-    private static final int MAX_PANEL_HEIGHT = 344;
+    private static final int MAX_PANEL_WIDTH = 608;
+    private static final int MAX_PANEL_HEIGHT = 392;
 
     private final Screen parent;
     private final boolean firstRun;
@@ -46,6 +47,12 @@ public final class TutorialScreen extends LayeredScreen {
         Minecraft.getInstance().setScreen(new TutorialScreen(parent, chapter, false));
     }
 
+    static void openAt(Screen parent, int chapter, double time) {
+        var guide = new TutorialScreen(parent, chapter, false);
+        guide.playback.seek(time);
+        Minecraft.getInstance().setScreen(guide);
+    }
+
     static void openFirstRun(Screen parent) {
         Minecraft.getInstance().setScreen(new TutorialScreen(parent, 0, true));
     }
@@ -66,9 +73,8 @@ public final class TutorialScreen extends LayeredScreen {
         for (int index = 0; index < scenes.size(); index++) {
             final int sceneIndex = index;
             TutorialScene scene = scenes.get(index);
-            Button button = Button.builder(scene.title(), pressed -> playback.setScene(sceneIndex))
-                    .bounds(x, layout.chapterY(), chapterWidth, 20)
-                    .build();
+            Button button = StoragePanel.tab(font, x, layout.chapterY(), chapterWidth, scene.title(),
+                    pressed -> playback.setScene(sceneIndex));
             button.setTooltip(Tooltip.create(scene.title()));
             button.setTooltipDelay(Duration.ofMillis(300));
             chapterButtons.add(button);
@@ -113,12 +119,9 @@ public final class TutorialScreen extends LayeredScreen {
         TutorialGraphicsBridge.resetDepth(graphics);
         Layout layout = layout();
 
-        graphics.fill(layout.panelLeft(), layout.panelTop(),
-                layout.panelRight(), layout.panelBottom(), 0xF0111315);
-        graphics.renderOutline(layout.panelLeft(), layout.panelTop(),
-                layout.panelWidth(), layout.panelHeight(), 0xFF7A7A7A);
+        StoragePanel.draw(graphics, layout.panelLeft(), layout.panelTop(), layout.panelWidth(), layout.panelHeight());
         graphics.drawCenteredString(font, title, width / 2, layout.panelTop() + 8, 0xFFFFFFFF);
-        drawCenteredWrapped(graphics, Component.translatable("quickstackcraft.tutorial.first_run_note"),
+        if (height >= 290) drawCenteredWrapped(graphics, Component.translatable("quickstackcraft.tutorial.first_run_note"),
                 layout.noteY(), layout.contentWidth(), 0xFFAAAAAA);
 
         TutorialRenderContext.Bounds viewport = layout.viewport();
@@ -214,14 +217,14 @@ public final class TutorialScreen extends LayeredScreen {
         int panelTop = Math.max(4, (height - panelHeight) / 2);
         int contentLeft = panelLeft + 12;
         int contentWidth = panelWidth - 24;
-        int noteY = panelTop + 19;
+        int noteY = panelTop + 25;
         int noteHeight = font.split(Component.translatable("quickstackcraft.tutorial.first_run_note"),
                 contentWidth).size() * 9;
-        int chapterY = noteY + noteHeight + 3;
+        int chapterY = height >= 290 ? noteY + noteHeight + 3 : noteY;
         int viewportY = chapterY + 24;
         int controlsY = panelTop + panelHeight - 26;
         int progressY = controlsY - 16;
-        int captionY = progressY - 38;
+        int captionY = progressY - (contentWidth < 380 ? 32 : 25);
         int viewportHeight = Math.max(16, captionY - viewportY - 6);
         return new Layout(panelLeft, panelTop, panelWidth, panelHeight,
                 contentLeft, contentWidth, noteY, chapterY,
