@@ -65,10 +65,17 @@ public enum UiIcon {
     }
 
     private static void renderGear(GuiGraphics g, int x, int y, int c) {
-        g.fill(x + 4, y, x + 8, y + 12, c);
-        g.fill(x, y + 4, x + 12, y + 8, c);
-        g.fill(x + 2, y + 2, x + 10, y + 10, c);
-        g.fill(x + 4, y + 4, x + 8, y + 8, 0xFF303030);
+        // Eight teeth around a recessed hub, with a two-pixel inset on the small toolbar.
+        g.fill(x + 5, y + 2, x + 7, y + 4, c);
+        g.fill(x + 5, y + 8, x + 7, y + 10, c);
+        g.fill(x + 2, y + 5, x + 4, y + 7, c);
+        g.fill(x + 8, y + 5, x + 10, y + 7, c);
+        for (int i = 3; i <= 7; i += 4) {
+            g.fill(x + i, y + 3, x + i + 2, y + 5, c);
+            g.fill(x + i, y + 7, x + i + 2, y + 9, c);
+        }
+        g.fill(x + 4, y + 4, x + 8, y + 8, c);
+        g.fill(x + 5, y + 5, x + 7, y + 7, 0xFF15222C);
     }
 
     private static void renderTutorial(GuiGraphics g, int x, int y, int c) {

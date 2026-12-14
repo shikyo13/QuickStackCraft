@@ -29,6 +29,12 @@ public final class ClassNameRules {
         return hasTypeInHierarchy(slotClass, TRAVELERS_BACKPACK_STORAGE_SLOT);
     }
 
+    public static boolean isIronChestMenu(Class<?> menuClass) {
+        return hasTypeInHierarchy(menuClass, "com.progwml6.ironchest.common.inventory.IronChestMenu")
+                || hasTypeInHierarchy(menuClass, "anner.ironchest.screenhandlers.ChestScreenHandler")
+                || hasTypeInHierarchy(menuClass, "tech.thatgravyboat.ironchests.common.blocks.GenericChestMenu");
+    }
+
     public static boolean isInmisBackpackMenu(Class<?> menuClass) {
         return hasTypeInHierarchy(menuClass, INMIS_BACKPACK_MENU);
     }

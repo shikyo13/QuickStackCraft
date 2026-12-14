@@ -41,30 +41,23 @@ public final class CraftFromNearbyLogic {
     public static CraftResult execute(Player player, List<Optional<Ingredient>> ingredients,
                                       List<Slot> craftSlots, List<ContainerAccess> containers,
                                       IntPredicate isProtected, boolean maxTransfer) {
-        long needed = ingredients.stream()
-                .limit(craftSlots.size())
-                .flatMap(Optional::stream)
-                .filter(ingredient -> !ingredient.isEmpty())
-                .count();
-        if (needed == 0) {
-            return new CraftResult(0, 0);
-        }
-
         Plan plan = createPlan(ingredients, craftSlots,
                 collectAvailable(player, craftSlots, containers, isProtected), maxTransfer);
-        if (plan == null || !canClearGrid(player.getInventory(), craftSlots, isProtected)) {
-            return new CraftResult(0, needed);
+        int needed = plan.gridSlots().size();
+        if (plan.amount() == 0) {
+            return new CraftResult(0, needed, 0, plan.missing(), false);
         }
 
-        if (!clearGrid(player.getInventory(), craftSlots, isProtected)) {
-            return new CraftResult(0, needed);
-        }
-
-        // Re-plan after clearing because grid contents have moved into normal inventory slots.
-        plan = createPlan(ingredients, craftSlots,
-                collectAvailable(player, craftSlots, containers, isProtected), maxTransfer);
-        if (plan == null) {
-            return new CraftResult(0, needed);
+        if (craftSlots.stream().anyMatch(Slot::hasItem)) {
+            if (!clearGridForPreview(player, craftSlots, isProtected)) {
+                return new CraftResult(0, needed, 0, 0, true);
+            }
+            // Moving the old grid into inventory can change which variants have priority.
+            plan = createPlan(ingredients, craftSlots,
+                    collectAvailable(player, craftSlots, containers, isProtected), maxTransfer);
+            if (plan.amount() == 0) {
+                return new CraftResult(0, needed, 0, plan.missing(), false);
+            }
         }
 
         Set<ContainerAccess> usedContainers = new HashSet<>();
@@ -80,7 +73,7 @@ public final class CraftFromNearbyLogic {
                 markChanged(usedContainers);
                 return new CraftResult(0, needed);
             }
-            extracted.add(selected.copyWithCount(plan.amount()));
+            extracted.add(selected);
         }
 
         for (int i = 0; i < plan.gridSlots().size(); i++) {
@@ -89,11 +82,11 @@ public final class CraftFromNearbyLogic {
         player.getInventory().setChanged();
         markChanged(usedContainers);
 
-        return new CraftResult(plan.gridSlots().size(), needed);
+        return new CraftResult(needed, needed, plan.amount(), 0, false);
     }
 
     private static Plan createPlan(List<Optional<Ingredient>> ingredients, List<Slot> craftSlots,
-                                   List<StackGroup> groups, boolean maxTransfer) {
+                                   StackGroups groups, boolean maxTransfer) {
         List<Integer> requiredGridSlots = new ArrayList<>();
         for (int i = 0; i < Math.min(ingredients.size(), craftSlots.size()); i++) {
             Optional<Ingredient> ingredient = ingredients.get(i);
@@ -103,74 +96,50 @@ public final class CraftFromNearbyLogic {
         }
 
         Map<Integer, Integer> available = new HashMap<>();
+        int[] limits = new int[groups.size()];
         for (int i = 0; i < groups.size(); i++) {
-            available.put(i, groups.get(i).count());
+            available.put(i, groups.count(i));
+            limits[i] = groups.stack(i).getMaxStackSize();
         }
 
-        int firstAmount = maxTransfer ? MAX_TRANSFER_COUNT : 1;
-        for (int amount = firstAmount; amount >= 1; amount--) {
-            List<List<Integer>> options = new ArrayList<>(requiredGridSlots.size());
-            for (int gridSlot : requiredGridSlots) {
-                Ingredient ingredient = ingredients.get(gridSlot).orElseThrow();
-                List<Integer> matches = new ArrayList<>();
-                for (int groupIndex = 0; groupIndex < groups.size(); groupIndex++) {
-                    ItemStack stack = groups.get(groupIndex).stack();
-                    if (stack.getMaxStackSize() >= amount && ingredient.test(stack)) {
-                        matches.add(groupIndex);
-                    }
-                }
-                options.add(matches);
+        List<List<Integer>> options = new ArrayList<>(requiredGridSlots.size());
+        for (int gridSlot : requiredGridSlots) {
+            Ingredient ingredient = ingredients.get(gridSlot).orElseThrow();
+            List<Integer> matches = new ArrayList<>();
+            for (int group = 0; group < groups.size(); group++) {
+                if (ingredient.test(groups.stack(group))) matches.add(group);
             }
-
-            ChoiceAllocator.Allocation<Integer> allocation =
-                    ChoiceAllocator.allocate(options, available, amount);
-            if (!allocation.complete()) {
-                continue;
-            }
-
-            List<ItemStack> selected = new ArrayList<>(allocation.selected().size());
-            for (int groupIndex : allocation.selected()) {
-                selected.add(groups.get(groupIndex).stack().copyWithCount(amount));
-            }
-            return new Plan(requiredGridSlots, selected, amount);
+            options.add(matches);
         }
-        return null;
+
+        var batch = CraftBatch.plan(options, available, limits, maxTransfer ? MAX_TRANSFER_COUNT : 1);
+        List<ItemStack> selected = new ArrayList<>(batch.selected().size());
+        for (int group : batch.selected()) {
+            selected.add(groups.stack(group).copyWithCount(batch.crafts()));
+        }
+        return new Plan(requiredGridSlots, selected, batch.crafts(), batch.missingSlots());
     }
 
-    private static List<StackGroup> collectAvailable(Player player, List<Slot> craftSlots,
+    private static StackGroups collectAvailable(Player player, List<Slot> craftSlots,
                                                      List<ContainerAccess> containers,
                                                      IntPredicate isProtected) {
-        List<StackGroup> groups = new ArrayList<>();
+        StackGroups groups = new StackGroups();
         Inventory inventory = player.getInventory();
         for (int slot = InventoryUtil.HOTBAR_START; slot < InventoryUtil.MAIN_INV_END; slot++) {
             if (!isProtected.test(slot)) {
-                addStack(groups, inventory.getItem(slot));
+                groups.add(inventory.getItem(slot));
             }
         }
         for (Slot craftSlot : craftSlots) {
-            addStack(groups, craftSlot.getItem());
+            groups.add(craftSlot.getItem());
         }
         for (ContainerAccess access : containers) {
             Container container = access.container();
             for (int slot = 0; slot < container.getContainerSize(); slot++) {
-                addStack(groups, container.getItem(slot));
+                groups.add(container.getItem(slot));
             }
         }
         return groups;
-    }
-
-    private static void addStack(List<StackGroup> groups, ItemStack stack) {
-        if (stack.isEmpty()) {
-            return;
-        }
-        for (int i = 0; i < groups.size(); i++) {
-            StackGroup group = groups.get(i);
-            if (ItemStack.isSameItemSameComponents(group.stack(), stack)) {
-                groups.set(i, new StackGroup(group.stack(), saturatedAdd(group.count(), stack.getCount())));
-                return;
-            }
-        }
-        groups.add(new StackGroup(stack.copyWithCount(1), stack.getCount()));
     }
 
     private static boolean canClearGrid(Inventory inventory, List<Slot> craftSlots,
@@ -319,23 +288,21 @@ public final class CraftFromNearbyLogic {
         }
     }
 
-    private static int saturatedAdd(int left, int right) {
-        return (int) Math.min(Integer.MAX_VALUE, (long) left + right);
-    }
-
     private static void markChanged(Set<ContainerAccess> containers) {
         for (ContainerAccess container : containers) {
             container.container().setChanged();
         }
     }
 
-    private record StackGroup(ItemStack stack, int count) {}
+    private record Plan(List<Integer> gridSlots, List<ItemStack> stacks, int amount, int missing) {}
 
-    private record Plan(List<Integer> gridSlots, List<ItemStack> stacks, int amount) {}
+    public record CraftResult(int placed, long needed, int crafts, int missing, boolean gridFull) {
+        public CraftResult(int placed, long needed) {
+            this(placed, needed, placed > 0 && placed == needed ? 1 : 0, 0, false);
+        }
 
-    public record CraftResult(int placed, long needed) {
         public boolean isComplete() {
-            return placed == needed;
+            return crafts > 0 && placed == needed;
         }
     }
 }

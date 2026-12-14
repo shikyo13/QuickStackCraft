@@ -36,6 +36,7 @@ public final class ContainerHighlightRenderer {
         if (current == level) return;
         level = current;
         NearbyItemsCache.clear();
+        RecentTransfer.clear();
         blockHighlights.clear();
         entityHighlights.clear();
         listStateHighlight = null;
@@ -46,6 +47,7 @@ public final class ContainerHighlightRenderer {
         var highlights = packet.highlights();
         onHighlightReceived(highlights.kind(), highlights.blockPositions(), highlights.entityIds());
         NearbyItemsCache.invalidate();
+        RecentTransfer.remember(packet);
         TransferAnimation.start(packet);
     }
 

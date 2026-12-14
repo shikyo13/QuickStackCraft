@@ -14,7 +14,7 @@ public interface TutorialRenderContext {
 
     record Bounds(int x, int y, int width, int height) {}
     record SlotItem(int slot, ItemStack stack, boolean locked) {}
-    enum InventoryAction { QUICK_STACK, RESTOCK, DUMP }
+    enum InventoryAction { QUICK_STACK, RESTOCK, DUMP, FIND }
 
     Bounds viewport();
 
@@ -38,7 +38,7 @@ public interface TutorialRenderContext {
         renderInventoryGui(x, y, scale, items);
     }
 
-    default void renderButtonSettings(int x, int y, boolean visible, int offsetX, int offsetY) {}
+    default void renderButtonSettings(int x, int y, ToolbarPreferences toolbar) {}
 
     default void renderInventorySlotHighlight(int x, int y, float scale, int slot, int color) {}
 
@@ -51,6 +51,10 @@ public interface TutorialRenderContext {
     void renderCursor(double x, double y, boolean pressed);
 
     void renderInventoryToolbar(int x, int y, float scale, InventoryAction action, boolean pressed);
+
+    void renderCandidate(int x, int y, float scale, int slot, int action);
+
+    void renderSearch(int letters, boolean after, boolean history, boolean hovered, boolean highlightAll);
 
     void renderBadge(int centerX, int y, Component text, int color, UiIcon icon);
 }
