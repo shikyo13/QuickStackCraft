@@ -98,11 +98,11 @@ The inventory buttons work immediately. Q, R and D are button labels. Set shortc
 ```bash
 git clone https://github.com/shikyo13/QuickStackCraft.git
 cd QuickStackCraft
-git checkout mc/1.21.1  # or mc/1.21.4
+git checkout mc/1.21.1  # or mc/1.20.1 / mc/1.21.4
 ./gradlew build
 ```
 
-Output jars are in `fabric/build/libs/` and `neoforge/build/libs/`.
+Release builds use JDK 21. The 1.20.1 branch targets Java 17 and the 1.21 branches target Java 21. Find the two installable JARs in `build/release/`. Choose the file named `quickstackcraft-<loader>-<minecraft-version>-<mod-version>.jar` for your loader and Minecraft version.
 
 ## Links
 
