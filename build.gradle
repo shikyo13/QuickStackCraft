@@ -13,22 +13,26 @@ allprojects {
     version = "${rootProject.mod_version}+${rootProject.minecraft_version}"
 }
 
-tasks.register("collectJars") {
+def releaseNames = enabled_platforms.split(",").collectEntries { platform ->
+    [(platform): "${archives_base_name}-${platform}-${minecraft_version}-${mod_version}.jar".toString()]
+}
+
+tasks.register("collectJars", Sync) {
     group = "build"
-    description = "Copies final jars to project root"
-    rootProject.enabled_platforms.split(",").each { platform ->
+    description = "Collects the remapped platform jars in build/release"
+    into layout.buildDirectory.dir("release")
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    releaseNames.keySet().each { platform ->
         dependsOn ":${platform}:build"
+        from project(":${platform}").tasks.named("remapJar").flatMap { it.archiveFile }
+    }
+    def expectedNames = releaseNames.values() as Set
+    outputs.upToDateWhen { task ->
+        (task.destinationDir.list() as Set) == expectedNames
     }
     doLast {
-        rootProject.enabled_platforms.split(",").each { platform ->
-            fileTree("${platform}/build/libs").matching {
-                include "${rootProject.archives_base_name}-${rootProject.version}.jar"
-                exclude "*-dev-shadow*", "*-sources*"
-            }.each { jar ->
-                def dest = new File(rootDir, jar.name.replace(rootProject.archives_base_name, "${rootProject.archives_base_name}-${platform}"))
-                jar.bytes.with { dest.bytes = it }
-                println "  -> ${dest.name}"
-            }
+        if ((destinationDir.list() as Set) != expectedNames) {
+            throw new GradleException("Expected release jars: ${releaseNames.values()}")
         }
     }
 }
@@ -43,6 +47,13 @@ subprojects {
 
     base {
         archivesName = rootProject.archives_base_name
+    }
+
+    if (releaseNames.containsKey(project.name)) {
+        def releaseName = releaseNames[project.name]
+        tasks.named("remapJar") {
+            archiveFileName.set(releaseName)
+        }
     }
 
     repositories {

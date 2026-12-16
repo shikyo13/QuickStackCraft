@@ -22,9 +22,6 @@ jobs:
       - name: Build
         run: chmod +x gradlew && ./gradlew build
 
-      - name: Collect jars
-        run: ./gradlew collectJars
-
       - name: Sanitize branch name
         id: branch
         run: echo "safe_name=${GITHUB_REF_NAME//\//-}" >> "$GITHUB_OUTPUT"
@@ -33,4 +30,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: jars-${{ steps.branch.outputs.safe_name }}
-          path: quickstackcraft-*.jar
+          path: build/release/*.jar
+          if-no-files-found: error
