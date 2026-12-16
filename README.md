@@ -98,7 +98,7 @@ git checkout mc/1.20.1  # or mc/1.21.1 / mc/1.21.4
 ./gradlew build
 ```
 
-Use Java 17 for Minecraft 1.20.1 and Java 21 for 1.21.1/1.21.4. Find the JARs in `fabric/build/libs/` and `forge/build/libs/` on 1.20.1. The 1.21 branches use `neoforge/build/libs/` in place of Forge.
+Release builds use JDK 21. The 1.20.1 branch targets Java 17 and the 1.21 branches target Java 21. Find the two installable JARs in `build/release/`. Choose the file named `quickstackcraft-<loader>-<minecraft-version>-<mod-version>.jar` for your loader and Minecraft version.
 
 ## Links
 
