@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.3
+
+- Fixed an item loss bug when using Quick Stack or Dump from an open Sophisticated Storage double chest. Neither half can receive items from the same chest.
+- Dump respects the same nesting restrictions as the shulker box menu.
+- Nearby crafting and restocking count a double chest once. Transfers account for storage that accepts or releases only part of a stack.
+
 ## 1.2.2
 
 - Open the magnifying glass to search nearby storage by item name or ID. Choose a result to highlight the containers holding that item.

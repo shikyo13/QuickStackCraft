@@ -66,11 +66,19 @@ public final class ContainerScanner {
                     double distSq = center.distanceToSqr(Vec3.atCenterOf(pos));
                     if (distSq > radiusSq) continue;
 
-                    Container container = getContainerFromBlockEntity(level, pos, be, processed);
-                    if (container == null) continue;
-                    if (!StorageRecognitionPolicy.accepts(level.getBlockState(pos), be, container)) continue;
+                    if (unavailable(be)) continue;
+                    BlockState state = be.getBlockState();
+                    BlockPos other = pairedChestPosition(pos, state);
+                    if (other != null) {
+                        if (!level.hasChunkAt(other)) continue;
+                        BlockEntity partner = level.getBlockEntity(other);
+                        if (unavailable(partner) || !isPartner(pos, state, other, partner.getBlockState())) continue;
+                    }
 
-                    results.add(new ContainerAccess(container, pos, distSq));
+                    Container container = getContainerFromBlockEntity(level, pos, be, state);
+                    if (container == null || !StorageRecognitionPolicy.accepts(state, be, container)) continue;
+                    if (other != null) processed.add(other);
+                    results.add(new ContainerAccess(container, pos, other, distSq));
                 }
             }
         }
@@ -104,53 +112,25 @@ public final class ContainerScanner {
         return entity instanceof RandomizableContainer storage && storage.getLootTable() != null;
     }
 
-    /**
-     * Extract a Container from a BlockEntity, handling double chest merging and locked containers.
-     * Returns null if the block entity is not a valid container.
-     */
-    private static Container getContainerFromBlockEntity(Level level, BlockPos pos, BlockEntity be, Set<BlockPos> processed) {
-        if (unavailable(be)) return null;
-        BlockState state = level.getBlockState(pos);
+    // Modded chests can use the vanilla pair properties while exposing one item handler
+    // through both blocks. Keep both addresses even if only one is in search range.
+    static BlockPos pairedChestPosition(BlockPos pos, BlockState state) {
+        if (!state.hasProperty(ChestBlock.TYPE) || !state.hasProperty(ChestBlock.FACING)
+                || state.getValue(ChestBlock.TYPE) == ChestType.SINGLE) return null;
+        return pos.relative(ChestBlock.getConnectedDirection(state));
+    }
 
-        // Handle vanilla double chests - only process LEFT and SINGLE to avoid duplicates
+    static boolean isPartner(BlockPos pos, BlockState state, BlockPos other, BlockState partner) {
+        return state.is(partner.getBlock())
+                && partner.getValue(ChestBlock.FACING) == state.getValue(ChestBlock.FACING)
+                && pos.equals(pairedChestPosition(other, partner));
+    }
+
+    private static Container getContainerFromBlockEntity(Level level, BlockPos pos, BlockEntity be, BlockState state) {
         if (state.getBlock() instanceof ChestBlock chestBlock) {
-            if (state.hasProperty(ChestBlock.TYPE)) {
-                ChestType type = state.getValue(ChestBlock.TYPE);
-                if (type == ChestType.LEFT) {
-                    BlockPos other = pos.relative(ChestBlock.getConnectedDirection(state));
-                    if (!level.hasChunkAt(other) || unavailable(level.getBlockEntity(other))) return null;
-                }
-                if (type == ChestType.RIGHT) {
-                    processed.add(pos);
-                    return null;
-                }
-            }
-            Container merged = ChestBlock.getContainer(chestBlock, state, level, pos, true);
-            if (merged != null) {
-                processed.add(pos);
-                ChestType type = state.getValue(ChestBlock.TYPE);
-                if (type == ChestType.LEFT) {
-                    processed.add(pos.relative(ChestBlock.getConnectedDirection(state)));
-                }
-                return merged;
-            }
-            return null;
+            return ChestBlock.getContainer(chestBlock, state, level, pos, true);
         }
-
-        // Vanilla Container interface (chests, barrels, hoppers, etc.)
-        if (be instanceof Container c) {
-            processed.add(pos);
-            return c;
-        }
-
-        // Modded containers: try platform-specific capability (IItemHandler on NeoForge)
-        Container capContainer = getContainerFromCapability(level, pos);
-        if (capContainer != null) {
-            processed.add(pos);
-            return capContainer;
-        }
-
-        return null;
+        return be instanceof Container container ? container : getContainerFromCapability(level, pos);
     }
 
     /**
