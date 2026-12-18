@@ -8,12 +8,20 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.core.Direction;
+import net.zeronexus.quickstackcraft.util.DirectInsertContainer;
 import net.zeronexus.quickstackcraft.client.NearbyItemsCache;
 import net.zeronexus.quickstackcraft.util.ContainerAccess;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Set;
 
 import static net.zeronexus.quickstackcraft.logic.InventoryTransferService.DepositMode.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -217,6 +225,135 @@ class InventoryFlowTest {
         } finally {
             NearbyItemsCache.clear();
         }
+    }
+
+    @Test
+    void aSecondViewOfTheOpenChestCannotReceiveItsOnlyDiamond() {
+        for (var mode : InventoryTransferService.DepositMode.values()) {
+            SimpleContainer chest = new SimpleContainer(new ItemStack(Items.DIAMOND));
+            SimpleContainer secondView = new SimpleContainer(1) {
+                @Override public ItemStack getItem(int index) { return chest.getItem(index); }
+                @Override public void setItem(int index, ItemStack stack) { chest.setItem(index, stack); }
+            };
+            Slot slot = new Slot(chest, 0, 0, 0);
+            var result = InventoryTransferService.moveOpenContainer(null, List.of(slot),
+                    destinations(secondView), mode);
+            assertEquals(1, slot.getItem().getCount());
+            assertFalse(result.didSomething());
+        }
+    }
+
+    @Test
+    void shulkerBoxesRejectNestedBoxesFromInventoryAndOpenStorage() {
+        var box = new ShulkerBoxBlockEntity(BlockPos.ZERO, Blocks.WHITE_SHULKER_BOX.defaultBlockState());
+        var target = new ContainerAccess(box, BlockPos.ZERO, 1);
+        Inventory player = new Inventory(null);
+        player.setItem(9, new ItemStack(Items.RED_SHULKER_BOX));
+        player.setItem(10, new ItemStack(Items.EMERALD, 3));
+
+        var result = InventoryTransferService.moveInventory(player, List.of(target), false,
+                slot -> false, ANY_STORAGE);
+        assertEquals(3, result.itemsMoved());
+        assertTrue(player.getItem(9).is(Items.RED_SHULKER_BOX));
+        assertEquals(3, box.countItem(Items.EMERALD));
+        assertEquals(0, box.countItem(Items.RED_SHULKER_BOX));
+
+        var chest = new SimpleContainer(new ItemStack(Items.SHULKER_BOX));
+        var source = List.of(new Slot(chest, 0, 0, 0));
+        assertFalse(InventoryTransferService.moveOpenContainer(null, source, List.of(target),
+                ANY_STORAGE).didSomething());
+        assertTrue(chest.getItem(0).is(Items.SHULKER_BOX));
+
+        var barrel = new SimpleContainer(1);
+        var other = new ContainerAccess(barrel, BlockPos.ZERO.above(), 2);
+        assertEquals(1, InventoryTransferService.moveOpenContainer(null, source,
+                List.of(target, other), ANY_STORAGE).itemsMoved());
+        assertTrue(barrel.getItem(0).is(Items.SHULKER_BOX));
+        assertTrue(chest.isEmpty());
+    }
+
+    @Test
+    void onlyAcceptedQuantitiesLeaveOpenStorage() {
+        SimpleContainer chest = new SimpleContainer(new ItemStack(Items.IRON_INGOT, 37),
+                new ItemStack(Items.EMERALD, 5));
+        SimpleContainer barrel = new SimpleContainer(new ItemStack(Items.IRON_INGOT, 60));
+        var result = InventoryTransferService.moveOpenContainer(null,
+                List.of(new Slot(chest, 0, 0, 0), new Slot(chest, 1, 0, 0)),
+                destinations(barrel), MATCHING_STORAGE);
+        assertEquals(4, result.itemsMoved());
+        assertEquals(64, barrel.getItem(0).getCount());
+        assertEquals(33, chest.getItem(0).getCount());
+        assertEquals(5, chest.getItem(1).getCount());
+    }
+
+    @Test
+    void restrictedExtractionCannotDuplicateItems() {
+        SimpleContainer chest = new SimpleContainer(new ItemStack(Items.DIAMOND, 10));
+        Slot slot = new Slot(chest, 0, 0, 0) {
+            @Override public ItemStack remove(int count) { return super.remove(Math.min(3, count)); }
+        };
+        SimpleContainer barrel = new SimpleContainer(1);
+        var result = InventoryTransferService.moveOpenContainer(null, List.of(slot),
+                destinations(barrel), ANY_STORAGE);
+        assertEquals(10, slot.getItem().getCount() + barrel.getItem(0).getCount());
+        assertEquals(barrel.getItem(0).getCount(), result.itemsMoved());
+        assertTrue(result.didSomething());
+    }
+
+    @Test
+    void ignoredWritesCannotEatItemsOrReportSuccess() {
+        SimpleContainer storage = new SimpleContainer(1) {
+            @Override public void setItem(int index, ItemStack stack) { }
+        };
+        SimpleContainer chest = new SimpleContainer(new ItemStack(Items.DIAMOND, 7));
+        var result = InventoryTransferService.moveOpenContainer(null, List.of(new Slot(chest, 0, 0, 0)),
+                destinations(storage), ANY_STORAGE);
+        assertEquals(7, chest.getItem(0).getCount());
+        assertFalse(result.didSomething());
+    }
+
+    @Test
+    void destinationCallbacksCannotIncreaseTheAmountDebited() {
+        Inventory inv = new Inventory(null);
+        inv.setItem(9, new ItemStack(Items.DIAMOND, 5));
+        class Storage extends SimpleContainer implements DirectInsertContainer {
+            Storage() { super(1); }
+            @Override public ItemStack insertDirect(ItemStack offered) {
+                inv.getItem(9).grow(2);
+                setItem(0, offered.copy());
+                return ItemStack.EMPTY;
+            }
+        }
+        Storage storage = new Storage();
+        var result = InventoryTransferService.moveInventory(inv, destinations(storage),
+                false, slot -> false, ANY_STORAGE);
+        assertEquals(5, result.itemsMoved());
+        assertEquals(5, storage.getItem(0).getCount());
+        assertEquals(2, inv.getItem(9).getCount());
+    }
+
+    @Test
+    void eitherAddressOfAPairedChestIsExcludedInEveryDirection() {
+        BlockPos pos = new BlockPos(15, 64, 15);
+        for (Direction direction : Direction.Plane.HORIZONTAL) {
+            for (ChestType side : List.of(ChestType.LEFT, ChestType.RIGHT)) {
+                var state = Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, direction)
+                        .setValue(ChestBlock.TYPE, side);
+                BlockPos other = ContainerScanner.pairedChestPosition(pos, state);
+                assertNotNull(other);
+                var partner = state.setValue(ChestBlock.TYPE, side == ChestType.LEFT ? ChestType.RIGHT : ChestType.LEFT);
+                assertTrue(ContainerScanner.isPartner(pos, state, other, partner));
+                assertFalse(ContainerScanner.isPartner(pos, state, other, state));
+                assertFalse(ContainerScanner.isPartner(pos, state, other, Blocks.BARREL.defaultBlockState()));
+                var chest = new ContainerAccess(new SimpleContainer(1), pos, other, 1);
+                var neighbor = new ContainerAccess(new SimpleContainer(1), pos.above(), 2);
+                for (BlockPos opened : List.of(pos, other)) {
+                    var source = new OpenContainerSource.Selection(List.of(), List.of(), Set.of(opened));
+                    assertEquals(List.of(neighbor), source.excludeOpenStorage(List.of(chest, neighbor)));
+                }
+            }
+        }
+        assertNull(ContainerScanner.pairedChestPosition(pos, Blocks.CHEST.defaultBlockState()));
     }
 
     private static List<ContainerAccess> destinations(SimpleContainer container) {

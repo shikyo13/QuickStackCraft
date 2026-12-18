@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
 
 /**
  * Unified wrapper around block entity containers and entity containers.
@@ -12,12 +13,18 @@ import net.minecraft.world.item.ItemStack;
 public class ContainerAccess {
     private final Container container;
     private final BlockPos blockPos;
+    private final BlockPos otherHalf;
     private final Entity entity;
     private final double distanceSq;
 
     public ContainerAccess(Container container, BlockPos blockPos, double distanceSq) {
+        this(container, blockPos, null, distanceSq);
+    }
+
+    public ContainerAccess(Container container, BlockPos blockPos, BlockPos otherHalf, double distanceSq) {
         this.container = container;
         this.blockPos = blockPos.immutable();
+        this.otherHalf = otherHalf == null ? null : otherHalf.immutable();
         this.entity = null;
         this.distanceSq = distanceSq;
     }
@@ -25,6 +32,7 @@ public class ContainerAccess {
     public ContainerAccess(Container container, Entity entity, double distanceSq) {
         this.container = container;
         this.blockPos = null;
+        this.otherHalf = null;
         this.entity = entity;
         this.distanceSq = distanceSq;
     }
@@ -39,6 +47,10 @@ public class ContainerAccess {
 
     public BlockPos blockPos() {
         return blockPos;
+    }
+
+    public boolean occupies(BlockPos pos) {
+        return pos.equals(blockPos) || pos.equals(otherHalf);
     }
 
     public Entity entity() {
@@ -84,6 +96,11 @@ public class ContainerAccess {
      */
     public ItemStack insertItem(ItemStack stack) {
         if (stack.isEmpty()) return ItemStack.EMPTY;
+
+        // Shulker boxes enforce this rule in the menu slot, outside Container.canPlaceItem.
+        if (container instanceof ShulkerBoxBlockEntity && !stack.getItem().canFitInsideContainerItems()) {
+            return stack;
+        }
 
         if (container instanceof DirectInsertContainer insertionTarget) {
             return insertionTarget.insertDirect(stack.copy());
@@ -145,9 +162,9 @@ public class ContainerAccess {
                 int space = limit - slot.getCount();
                 if (space > 0) {
                     int transfer = Math.min(space, toInsert.getCount());
-                    slot.grow(transfer);
-                    container.setItem(i, slot);
-                    toInsert.shrink(transfer);
+                    int before = slot.getCount();
+                    container.setItem(i, slot.copyWithCount(before + transfer));
+                    toInsert.shrink(accepted(i, toInsert, before, transfer));
                     if (toInsert.isEmpty()) return ItemStack.EMPTY;
                 }
             }
@@ -163,12 +180,19 @@ public class ContainerAccess {
                 }
                 ItemStack placed = toInsert.copyWithCount(transfer);
                 container.setItem(i, placed);
-                toInsert.shrink(transfer);
+                toInsert.shrink(accepted(i, toInsert, 0, transfer));
                 if (toInsert.isEmpty()) return ItemStack.EMPTY;
             }
         }
 
         return toInsert;
+    }
+
+    // Container.setItem has no result. Some storage slots clamp or reject the write.
+    private int accepted(int index, ItemStack offered, int before, int requested) {
+        ItemStack stored = container.getItem(index);
+        if (!ItemStack.isSameItemSameTags(stored, offered)) return 0;
+        return Math.max(0, Math.min(requested, stored.getCount() - before));
     }
 
     @Override

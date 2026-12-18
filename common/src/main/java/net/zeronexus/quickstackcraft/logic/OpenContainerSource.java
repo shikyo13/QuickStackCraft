@@ -41,8 +41,8 @@ public final class OpenContainerSource {
         }
 
         private boolean isSource(ContainerAccess destination) {
-            if (destination.isBlockContainer() && blockPositions.contains(destination.blockPos())) {
-                return true;
+            for (BlockPos position : blockPositions) {
+                if (destination.occupies(position)) return true;
             }
 
             Container target = destination.container();

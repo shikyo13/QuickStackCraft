@@ -8,14 +8,13 @@ import net.zeronexus.quickstackcraft.util.ContainerAccess;
 import net.zeronexus.quickstackcraft.util.InventoryUtil;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.function.BooleanSupplier;
-import java.util.function.IntConsumer;
 import java.util.function.IntPredicate;
-import java.util.function.Supplier;
 
 /**
  * Moves item stacks from an explicit set of sources into nearby storage endpoints.
@@ -25,12 +24,6 @@ public final class InventoryTransferService {
     public enum DepositMode {
         MATCHING_STORAGE,
         ANY_STORAGE
-    }
-
-    private record SourceSlot(
-            Supplier<ItemStack> contents,
-            IntConsumer consume,
-            BooleanSupplier accessible) {
     }
 
     private InventoryTransferService() {}
@@ -47,20 +40,19 @@ public final class InventoryTransferService {
     static TransferResult moveInventory(Inventory inventory, List<ContainerAccess> destinations,
                                         boolean preserveHotbar, IntPredicate protectedSlot, DepositMode mode) {
         int firstSlot = preserveHotbar ? InventoryUtil.MAIN_INV_START : InventoryUtil.HOTBAR_START;
-        List<SourceSlot> sources = new ArrayList<>(InventoryUtil.MAIN_INV_END - firstSlot);
-
+        Transfer transfer = new Transfer(destinations, mode);
         for (int index = firstSlot; index < InventoryUtil.MAIN_INV_END; index++) {
-            if (protectedSlot.test(index)) {
-                continue;
-            }
-            int inventoryIndex = index;
-            sources.add(new SourceSlot(
-                    () -> inventory.getItem(inventoryIndex),
-                    amount -> consumeInventorySlot(inventory, inventoryIndex, amount),
-                    () -> true));
-        }
+            if (protectedSlot.test(index)) continue;
+            ItemStack stack = inventory.getItem(index);
+            if (stack.isEmpty() || !transfer.prepare(stack)) continue;
 
-        return move(sources, destinations, mode);
+            // The destination may invoke callbacks that change a live source stack.
+            int offered = stack.getCount();
+            ItemStack remainder = transfer.deposit(stack.copy());
+            int accepted = offered - remainder.getCount();
+            if (accepted > 0) inventory.removeItem(index, accepted);
+        }
+        return transfer.result();
     }
 
     public static TransferResult moveOpenContainer(
@@ -68,84 +60,107 @@ public final class InventoryTransferService {
             List<Slot> menuSlots,
             List<ContainerAccess> destinations,
             DepositMode mode) {
-        List<SourceSlot> sources = new ArrayList<>(menuSlots.size());
+        if (destinations.isEmpty()) return TransferResult.EMPTY;
+
+        // Controllers and other adapters may expose the same live stacks at unrelated
+        // positions. Exclude the entire view before moving the first stack.
+        Set<ItemStack> contents = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Slot slot : menuSlots) {
-            sources.add(new SourceSlot(
-                    slot::getItem,
-                    amount -> consumeMenuSlot(player, slot, amount),
-                    () -> slot.mayPickup(player)));
+            ItemStack stack = slot.getItem();
+            if (!stack.isEmpty()) contents.add(stack);
         }
-        return move(sources, destinations, mode);
+        if (contents.isEmpty()) return TransferResult.EMPTY;
+        List<ContainerAccess> separate = destinations.stream()
+                .filter(target -> !sharesStacks(target, contents)).toList();
+        Transfer transfer = new Transfer(separate, mode);
+        for (Slot slot : menuSlots) {
+            ItemStack stack = slot.getItem();
+            if (stack.isEmpty() || !slot.mayPickup(player) || !transfer.prepare(stack)) continue;
+
+            // A modded slot can extract fewer items than it displays. Only offer what
+            // we actually received and put any unaccepted items back into this slot.
+            ItemStack extracted = slot.remove(stack.getCount());
+            if (extracted.isEmpty()) continue;
+            ItemStack remainder = transfer.deposit(extracted.copy());
+            int accepted = extracted.getCount() - remainder.getCount();
+            if (!remainder.isEmpty()) restore(player, slot, remainder);
+            if (accepted > 0) slot.onTake(player, extracted.copyWithCount(accepted));
+        }
+        return transfer.result();
     }
 
-    private static TransferResult move(
-            List<SourceSlot> sources,
-            List<ContainerAccess> destinations,
-            DepositMode mode) {
-        Set<ContainerAccess> changedDestinations = new LinkedHashSet<>();
-        int movedItems = 0;
-        var samples = new TransferSample.Collector();
-        List<RankedDestination> matches = new ArrayList<>();
+    private static boolean sharesStacks(ContainerAccess target, Set<ItemStack> contents) {
+        var container = target.container();
+        for (int i = 0; i < container.getContainerSize(); i++) {
+            if (contents.contains(container.getItem(i))) return true;
+        }
+        return false;
+    }
 
-        for (SourceSlot source : sources) {
-            if (!source.accessible().getAsBoolean()) {
-                continue;
-            }
-
-            ItemStack available = source.contents().get();
-            if (available.isEmpty()) {
-                continue;
-            }
-
-            ItemStack remainder = available.copy();
-            if (mode == DepositMode.MATCHING_STORAGE) {
-                matches.clear();
-                for (ContainerAccess destination : destinations) {
-                    int count = destination.countItem(available);
-                    if (count > 0) matches.add(new RankedDestination(destination, count));
-                }
-                // Stable ties preserve the scanner's nearest-first order.
-                matches.sort(MOST_ITEMS_FIRST);
-            }
-            int size = mode == DepositMode.MATCHING_STORAGE ? matches.size() : destinations.size();
-            for (int index = 0; index < size; index++) {
-                ContainerAccess destination = mode == DepositMode.MATCHING_STORAGE
-                        ? matches.get(index).storage() : destinations.get(index);
-                int countBefore = remainder.getCount();
-                remainder = destination.insertItem(remainder);
-                if (remainder.getCount() < countBefore) {
-                    changedDestinations.add(destination);
-                    samples.accepted(available, destination);
-                }
-                if (remainder.isEmpty()) break;
-            }
-
-            int transferred = available.getCount() - remainder.getCount();
-            if (transferred > 0) {
-                source.consume().accept(transferred);
-                movedItems += transferred;
+    private static void restore(Player player, Slot slot, ItemStack remainder) {
+        ItemStack current = slot.getItem();
+        if (current.isEmpty() || ItemStack.isSameItemSameTags(current, remainder)) {
+            int before = current.getCount();
+            slot.set(remainder.copyWithCount(before + remainder.getCount()));
+            ItemStack stored = slot.getItem();
+            if (ItemStack.isSameItemSameTags(stored, remainder)) {
+                remainder.shrink(Math.max(0, stored.getCount() - before));
             }
         }
+        if (!remainder.isEmpty()) player.getInventory().placeItemBackInInventory(remainder);
+    }
 
-        return TransferResult.fromChangedContainers(movedItems, changedDestinations, samples.result());
+    private static final class Transfer {
+        private final List<ContainerAccess> destinations;
+        private final DepositMode mode;
+        private final Set<ContainerAccess> changed = new LinkedHashSet<>();
+        private final TransferSample.Collector samples = new TransferSample.Collector();
+        private final List<RankedDestination> matches = new ArrayList<>();
+        private int movedItems;
+
+        Transfer(List<ContainerAccess> destinations, DepositMode mode) {
+            this.destinations = destinations;
+            this.mode = mode;
+        }
+
+        boolean prepare(ItemStack stack) {
+            if (mode == DepositMode.ANY_STORAGE) return !destinations.isEmpty();
+            matches.clear();
+            for (ContainerAccess destination : destinations) {
+                int count = destination.countItem(stack);
+                if (count > 0) matches.add(new RankedDestination(destination, count));
+            }
+            // Stable ties preserve the scanner's nearest-first order.
+            matches.sort(MOST_ITEMS_FIRST);
+            return !matches.isEmpty();
+        }
+
+        ItemStack deposit(ItemStack offered) {
+            ItemStack remainder = offered;
+            int size = mode == DepositMode.MATCHING_STORAGE ? matches.size() : destinations.size();
+            for (int index = 0; index < size && !remainder.isEmpty(); index++) {
+                ContainerAccess destination = mode == DepositMode.MATCHING_STORAGE
+                        ? matches.get(index).storage() : destinations.get(index);
+                int before = remainder.getCount();
+                remainder = destination.insertItem(remainder);
+                int accepted = before - remainder.getCount();
+                if (accepted > 0) {
+                    movedItems += accepted;
+                    changed.add(destination);
+                    samples.accepted(offered, destination);
+                }
+            }
+            return remainder;
+        }
+
+        TransferResult result() {
+            return TransferResult.fromChangedContainers(movedItems, changed, samples.result());
+        }
     }
 
     private record RankedDestination(ContainerAccess storage, int count) {}
 
     private static final Comparator<RankedDestination> MOST_ITEMS_FIRST =
             Comparator.comparingInt(RankedDestination::count).reversed();
-
-    private static void consumeInventorySlot(Inventory inventory, int slot, int amount) {
-        ItemStack stack = inventory.getItem(slot);
-        stack.shrink(amount);
-        inventory.setItem(slot, stack.isEmpty() ? ItemStack.EMPTY : stack);
-    }
-
-    private static void consumeMenuSlot(Player player, Slot slot, int amount) {
-        ItemStack removed = slot.remove(amount);
-        if (!removed.isEmpty()) {
-            slot.onTake(player, removed);
-        }
-    }
 
 }

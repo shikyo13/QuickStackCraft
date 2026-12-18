@@ -191,23 +191,12 @@ public final class CraftFromNearbyLogic {
                 break;
             }
             int before = remaining;
-            remaining = extractFromContainer(access.container(), selected, remaining);
+            remaining -= access.extractItem(selected, remaining).getCount();
             if (remaining < before) {
                 usedContainers.add(access);
             }
         }
         return amount - remaining;
-    }
-
-    private static int extractFromContainer(Container container, ItemStack selected, int remaining) {
-        for (int slot = 0; slot < container.getContainerSize() && remaining > 0; slot++) {
-            ItemStack existing = container.getItem(slot);
-            if (!existing.isEmpty() && ItemStack.isSameItemSameTags(existing, selected)) {
-                ItemStack removed = container.removeItem(slot, Math.min(existing.getCount(), remaining));
-                remaining -= removed.getCount();
-            }
-        }
-        return remaining;
     }
 
     private static ItemStack insertIntoInventory(Inventory inventory, ItemStack stack,
