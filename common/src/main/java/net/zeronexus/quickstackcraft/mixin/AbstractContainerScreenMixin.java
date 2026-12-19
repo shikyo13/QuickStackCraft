@@ -57,8 +57,8 @@ public abstract class AbstractContainerScreenMixin<T extends AbstractContainerMe
         quickstackcraft$feedbackUntil = net.minecraft.Util.getMillis() + 3000;
     }
 
-    @Unique
-    private void quickstackcraft$drawFeedback(GuiGraphics graphics) {
+    @Override
+    public void quickstackcraft$drawFeedback(GuiGraphics graphics) {
         if (quickstackcraft$feedback == null) return;
         if (net.minecraft.Util.getMillis() >= quickstackcraft$feedbackUntil) {
             quickstackcraft$feedback = null;
@@ -148,7 +148,6 @@ public abstract class AbstractContainerScreenMixin<T extends AbstractContainerMe
     @Inject(method = "render", at = @At("TAIL"))
     private void quickstackcraft$hoverStorageLesson(GuiGraphics graphics, int mouseX, int mouseY,
                                                    float delta, CallbackInfo ci) {
-        quickstackcraft$drawFeedback(graphics);
         if (quickstackcraft$storageButtons.length > 0) {
             int chapter = -1;
             for (int index = 0; index < quickstackcraft$storageButtons.length; index++) {
