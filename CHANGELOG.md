@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.4
+
+- Quick Stack and Dump can transfer more than one normal stack per slot from an open container. This includes upgraded chests and backpacks with room for hundreds of items per slot.
+- Transfers check how many items actually left the source and how many fit in the destination. If a slot refills or changes items during a transfer, the operation stops pulling from that slot.
+- The number of items moved is now visible in supported custom storage menus while they are open.
+
 ## 1.2.3
 
 - Fixed an item loss bug when using Quick Stack or Dump from an open Sophisticated Storage double chest. Neither half can receive items from the same chest.

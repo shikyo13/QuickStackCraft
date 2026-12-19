@@ -47,6 +47,8 @@ Choose a recipe in the vanilla recipe book, JEI or EMI. Click to fill the grid f
 
 The buttons on an **open container** act on its contents. They sit above the container or beside it when the window is tall. Quick Stack sends matching items to other nearby storage. Dump sends any items that fit. The open container cannot transfer to itself. Supported menus include vanilla chests, barrels, ender chests, shulker boxes, Iron Chests, Sophisticated Storage and Backpacks, Traveler's Backpack and Inmis.
 
+**Upgraded stacks.** In [1.2.4](https://github.com/shikyo13/QuickStackCraft/releases/tag/v1.2.4), Quick Stack and Dump can move more than a normal stack from one slot per click. For example, open a chest holding 512 diamonds. If the only destination has room for three more, three move and 509 stay in the chest. The count appears while the storage menu is open. Very large stacks may take another click.
+
 Nearby scans skip locked vanilla containers and unopened loot containers. Safe Storage Only avoids inventories such as machines and trash cans. The scanner recognizes common storage tags, Fabric Transfer API storage and Forge or NeoForge item handlers. Applied Energistics 2 and Refined Storage networks use their own terminals.
 
 In **Settings**, adjust the search range and storage detection rules. Drag block items from JEI or EMI into the Storage Whitelist or Blacklist, or aim at a storage block and use the cycle shortcut. Each rule applies to every block of that type. In multiplayer, operators manage the lists.
