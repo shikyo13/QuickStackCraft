@@ -73,18 +73,44 @@ public final class InventoryTransferService {
         List<ContainerAccess> separate = destinations.stream()
                 .filter(target -> !sharesStacks(target, contents)).toList();
         Transfer transfer = new Transfer(separate, mode);
+        // Reserve the normal first pull for every slot. Share extra pulls across
+        // the whole click so very large upgrades cannot monopolize a server tick.
+        int retries = 255;
         for (Slot slot : menuSlots) {
             ItemStack stack = slot.getItem();
             if (stack.isEmpty() || !slot.mayPickup(player) || !transfer.prepare(stack)) continue;
 
-            // A modded slot can extract fewer items than it displays. Only offer what
-            // we actually received and put any unaccepted items back into this slot.
-            ItemStack extracted = slot.remove(stack.getCount());
-            if (extracted.isEmpty()) continue;
-            ItemStack remainder = transfer.deposit(extracted.copy());
-            int accepted = extracted.getCount() - remainder.getCount();
-            if (!remainder.isEmpty()) restore(player, slot, remainder);
-            if (accepted > 0) slot.onTake(player, extracted.copyWithCount(accepted));
+            ItemStack original = stack.copy();
+            int remaining = original.getCount();
+            while (remaining > 0) {
+                int request = Math.min(remaining, original.getMaxStackSize());
+                ItemStack extracted = slot.remove(request);
+                ItemStack current = slot.getItem();
+                if (!current.isEmpty() && !ItemStack.isSameItemSameTags(original, current)) {
+                    // A different stack replaced the source during extraction.
+                    if (!extracted.isEmpty()) restore(player, slot, extracted.copy());
+                    break;
+                }
+                int debit = remaining - current.getCount();
+                if (debit <= 0) break;
+                if (debit > request || debit != extracted.getCount()
+                        || !ItemStack.isSameItemSameTags(original, extracted)) {
+                    // A handler may return a copy without removing that quantity.
+                    restore(player, slot, original.copyWithCount(debit));
+                    break;
+                }
+
+                ItemStack remainder = transfer.deposit(extracted.copy());
+                int accepted = debit - remainder.getCount();
+                if (!remainder.isEmpty()) restore(player, slot, remainder);
+                if (accepted > 0) slot.onTake(player, original.copyWithCount(accepted));
+                remaining -= debit;
+                if (accepted < debit || remaining == 0 || retries == 0 || !slot.mayPickup(player)) break;
+                // Re-read after callbacks. Never follow refills or a changed item.
+                current = slot.getItem();
+                if (current.getCount() != remaining || !ItemStack.isSameItemSameTags(original, current)) break;
+                retries--;
+            }
         }
         return transfer.result();
     }
@@ -101,7 +127,8 @@ public final class InventoryTransferService {
         ItemStack current = slot.getItem();
         if (current.isEmpty() || ItemStack.isSameItemSameTags(current, remainder)) {
             int before = current.getCount();
-            slot.set(remainder.copyWithCount(before + remainder.getCount()));
+            int space = slot.getMaxStackSize(remainder) - before;
+            if (space > 0) slot.set(remainder.copyWithCount(before + Math.min(space, remainder.getCount())));
             ItemStack stored = slot.getItem();
             if (ItemStack.isSameItemSameTags(stored, remainder)) {
                 remainder.shrink(Math.max(0, stored.getCount() - before));
