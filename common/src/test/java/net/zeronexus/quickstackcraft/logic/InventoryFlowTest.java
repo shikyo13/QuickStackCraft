@@ -301,6 +301,134 @@ class InventoryFlowTest {
         assertTrue(result.didSomething());
     }
 
+    private static class LargeSlot extends Slot {
+        private ItemStack stock;
+        private final int limit;
+        int calls;
+        int taken;
+
+        LargeSlot(int count, int limit) {
+            super(new SimpleContainer(1), 0, 0, 0);
+            this.stock = new ItemStack(Items.DIAMOND, count);
+            this.limit = limit;
+        }
+
+        @Override public ItemStack getItem() { return stock; }
+        @Override public int getMaxStackSize(ItemStack stack) { return Integer.MAX_VALUE; }
+        @Override public void set(ItemStack stack) { stock = stack; }
+        @Override public void onTake(net.minecraft.world.entity.player.Player player, ItemStack stack) {
+            taken += stack.getCount();
+        }
+        @Override public ItemStack remove(int requested) {
+            calls++;
+            return stock.split(Math.min(requested, limit));
+        }
+    }
+
+    @Test
+    void oversizedStacksConserveItemsAtEveryCapacityBoundary() {
+        for (var mode : InventoryTransferService.DepositMode.values()) {
+            for (int limit : new int[]{3, 16, 64, 512}) {
+                for (int count : new int[]{1, 63, 64, 65, 127, 128, 129, 256, 511, 512}) {
+                    for (int room : new int[]{0, 1, 3, 63, 64, 65, 67, 127, 191, 511, 512, 575}) {
+                        LargeSlot source = new LargeSlot(count, limit);
+                        SimpleContainer target = new SimpleContainer(room / 64 + 1);
+                        int seed = 64 - room % 64;
+                        target.setItem(0, new ItemStack(Items.DIAMOND, seed));
+                        int moved = Math.min(count, room);
+                        for (int pass = 0; pass < 2; pass++) {
+                            var result = InventoryTransferService.moveOpenContainer(null, List.of(source),
+                                    destinations(target), mode);
+                            assertEquals(pass == 0 ? moved : 0, result.itemsMoved());
+                            assertEquals(result.didSomething() ? 1 : 0, result.containersUsed());
+                            assertEquals(count - moved, source.getItem().getCount());
+                            assertEquals(moved, source.taken);
+                            assertEquals(seed + moved, target.countItem(Items.DIAMOND));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void fabricatedOrInconsistentExtractionsCannotCreditStorage() {
+        for (int debit : new int[]{0, 1, 64}) {
+            LargeSlot source = new LargeSlot(512, 64) {
+                @Override public ItemStack remove(int requested) {
+                    calls++;
+                    getItem().shrink(debit);
+                    return new ItemStack(debit == 64 ? Items.COAL : Items.DIAMOND, 64);
+                }
+            };
+            SimpleContainer barrel = new SimpleContainer(9);
+            var result = InventoryTransferService.moveOpenContainer(null, List.of(source),
+                    destinations(barrel), ANY_STORAGE);
+            assertFalse(result.didSomething());
+            assertTrue(barrel.isEmpty());
+            assertEquals(512, source.getItem().getCount());
+            assertEquals(1, source.calls);
+        }
+    }
+
+    @Test
+    void aCallbackCannotDrainARefillOrAReplacementStack() {
+        for (var item : List.of(Items.DIAMOND, Items.EMERALD)) {
+            LargeSlot source = new LargeSlot(512, 64);
+            SimpleContainer target = new SimpleContainer(10) {
+                @Override public void setItem(int index, ItemStack stack) {
+                    super.setItem(index, stack);
+                    source.set(new ItemStack(item, 512));
+                }
+            };
+            var result = InventoryTransferService.moveOpenContainer(null, List.of(source),
+                    destinations(target), ANY_STORAGE);
+            assertEquals(64, result.itemsMoved());
+            assertEquals(64, target.countItem(Items.DIAMOND));
+            assertEquals(1, source.calls);
+            assertTrue(source.getItem().is(item));
+            assertEquals(512, source.getItem().getCount());
+        }
+    }
+
+    @Test
+    void aFullOrSharedDestinationCannotConsumeAnOversizedStack() {
+        LargeSlot source = new LargeSlot(512, 64);
+        SimpleContainer alias = new SimpleContainer(2) {
+            @Override public ItemStack getItem(int i) { return i == 1 ? source.getItem() : super.getItem(i); }
+        };
+        SimpleContainer barrel = new SimpleContainer(new ItemStack(Items.DIAMOND, 64));
+        var targets = List.of(new ContainerAccess(alias, BlockPos.ZERO, 1),
+                new ContainerAccess(barrel, BlockPos.ZERO.above(), 2));
+        var result = InventoryTransferService.moveOpenContainer(null, List.of(source), targets, ANY_STORAGE);
+        assertFalse(result.didSomething());
+        assertTrue(alias.getItem(0).isEmpty());
+        assertEquals(512, source.getItem().getCount());
+        assertEquals(0, source.taken);
+        assertEquals(64, barrel.countItem(Items.DIAMOND));
+    }
+
+    @Test
+    void oneClickOnAnExtremeStackHasBoundedWorkAndAnExactReceipt() {
+        LargeSlot source = new LargeSlot(Integer.MAX_VALUE, 64);
+        class Bulk extends SimpleContainer implements DirectInsertContainer {
+            int received;
+            Bulk() { super(1); }
+            @Override public ItemStack insertDirect(ItemStack offered) {
+                assertTrue(offered.getCount() <= 64);
+                assertTrue(source.calls <= 256);
+                received += offered.getCount();
+                return ItemStack.EMPTY;
+            }
+        }
+        Bulk target = new Bulk();
+        var result = InventoryTransferService.moveOpenContainer(null, List.of(source),
+                destinations(target), ANY_STORAGE);
+        assertEquals(256 * 64, target.received);
+        assertEquals(target.received, result.itemsMoved());
+        assertEquals(Integer.MAX_VALUE - target.received, source.getItem().getCount());
+    }
+
     @Test
     void ignoredWritesCannotEatItemsOrReportSuccess() {
         SimpleContainer storage = new SimpleContainer(1) {
