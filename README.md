@@ -115,6 +115,7 @@ Release builds use JDK 21. The 1.20.1 branch targets Java 17 and the 1.21 branch
 - [Source](https://github.com/shikyo13/QuickStackCraft)
 - [Website](https://zeronexus.net/mods.php)
 - [Issues](https://github.com/shikyo13/QuickStackCraft/issues)
+- [Ask a question on Discord](https://discord.gg/P82Rt5xS6e)
 - [Buy Me a Coffee](https://buymeacoffee.com/zerotheabsolute)
 
 ## License
